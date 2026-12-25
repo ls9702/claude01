@@ -52,6 +52,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/site.php';
+
 /**
  * Largest single photo accepted, 64MB.
  *
@@ -201,11 +203,14 @@ if (!is_file($configPath)) {
 }
 
 $config = require $configPath;
-if (!is_array($config) || !isset($config['SYNC_TOKEN'], $config['DATA_DIR'])) {
-    fail(500, 'not_configured', 'config.php에 SYNC_TOKEN과 DATA_DIR이 필요해요.');
+if (!is_array($config) || !isset($config['DATA_DIR'])) {
+    fail(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
 }
 
-$syncToken  = (string) $config['SYNC_TOKEN'];
+// 도메인이 여행을 정하고, 그 여행이 접속 코드를 정한다 (M56 — site.php).
+$site = tb_site($config);
+
+$syncToken  = $site['token'];
 $dataDir    = rtrim((string) $config['DATA_DIR'], '/');
 $archiveDir = isset($config['ARCHIVE_DIR']) ? rtrim((string) $config['ARCHIVE_DIR'], '/') : '';
 
@@ -217,10 +222,7 @@ if ($syncToken === '' || $syncToken === 'change-me-to-a-long-random-string') {
  * Auth — before anything touches the disk
  * ------------------------------------------------------------------ */
 
-$presented = $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '';
-if (!is_string($presented) || !hash_equals($syncToken, $presented)) {
-    fail(401, 'unauthorized');
-}
+tb_require_code($dataDir, $syncToken, $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
@@ -235,7 +237,7 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if (($method === 'GET' || $method === 'HEAD') && isset($_GET['check'])) {
     $folder = '';
-    $settingsRaw = @file_get_contents($dataDir . '/archive-settings.json');
+    $settingsRaw = @file_get_contents(tb_scope_dir($dataDir, $site) . '/archive-settings.json');
     if (is_string($settingsRaw) && $settingsRaw !== '') {
         $settings = json_decode($settingsRaw, true);
         if (is_array($settings) && isset($settings['folder']) && is_string($settings['folder'])) {
@@ -281,7 +283,7 @@ if ($archiveDir === '') {
  * ------------------------------------------------------------------ */
 
 $folder = '';
-$settingsRaw = @file_get_contents($dataDir . '/archive-settings.json');
+$settingsRaw = @file_get_contents(tb_scope_dir($dataDir, $site) . '/archive-settings.json');
 if (is_string($settingsRaw) && $settingsRaw !== '') {
     $settings = json_decode($settingsRaw, true);
     if (is_array($settings) && isset($settings['folder']) && is_string($settings['folder'])) {
@@ -319,7 +321,7 @@ if (($body === false || $body === '') && $declared > 0) {
     fail(
         413,
         'php_limit',
-        '서버가 받을 수 있는 크기를 넘었어요. NAS의 PHP 설정(post_max_size·upload_max_filesize)을 올려 주세요.',
+        '서버가 받을 수 있는 크기를 넘었어요. 서버의 PHP 설정(post_max_size·upload_max_filesize)을 올려 주세요.',
     );
 }
 if ($body === false || $body === '') {

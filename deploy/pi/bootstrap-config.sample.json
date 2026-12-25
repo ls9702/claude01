@@ -1,0 +1,6 @@
+{
+  "sync": { "baseUrl": "/api" },
+  "requireCode": true,
+  "aiEnabled": true,
+  "googleMapsKey": ""
+}

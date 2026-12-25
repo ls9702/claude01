@@ -49,6 +49,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/site.php';
+
 /** Largest POST body we will look at. Every action here is a few dozen bytes. */
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -186,9 +188,12 @@ function dir_bytes(string $dir): array
  * state and would otherwise make the admin screen show an empty list right
  * after a 만들기.
  */
-function list_sessions(string $dataDir, string $active): array
+function list_sessions(string $dataDir, string $active, array $sites = []): array
 {
     $ids = [];
+    foreach ($sites as $row) {
+        $ids[$row['session']] = true;
+    }
     foreach (glob($dataDir . '/sessions/*', GLOB_ONLYDIR) ?: [] as $path) {
         $id = basename($path);
         if (preg_match(SESSION_ID_PATTERN, $id) === 1) {
@@ -196,7 +201,11 @@ function list_sessions(string $dataDir, string $active): array
         }
     }
     $ids[$active] = true;
-    $ids[DEFAULT_SESSION] = true;
+    // 도메인이 정하는 서버에서 `default`는 아무 주소도 가리키지 않는 이름이다 —
+    // 폴더가 실제로 있을 때만(위의 glob) 보인다.
+    if ($sites === []) {
+        $ids[DEFAULT_SESSION] = true;
+    }
     ksort($ids);
 
     $out = [];
@@ -222,9 +231,9 @@ function list_sessions(string $dataDir, string $active): array
 }
 
 /** The archive destination, as the admin screen needs to show it. */
-function archive_state(string $dataDir, string $archiveDir): array
+function archive_state(string $scopeDir, string $archiveDir): array
 {
-    $settings = read_json_file($dataDir . '/archive-settings.json');
+    $settings = read_json_file($scopeDir . '/archive-settings.json');
     $folder = $settings['folder'] ?? '';
     if (!is_string($folder) || preg_match(FOLDER_PATTERN, $folder) !== 1) {
         $folder = '';
@@ -273,9 +282,9 @@ function usage_state(string $dataDir): array
 }
 
 /** The 공지 as `data.php` will serve it, or `null`. */
-function notice_state(string $dataDir)
+function notice_state(string $scopeDir)
 {
-    $notice = read_json_file($dataDir . '/notice.json');
+    $notice = read_json_file($scopeDir . '/notice.json');
     $text = isset($notice['text']) && is_string($notice['text']) ? trim($notice['text']) : '';
     if ($text === '') {
         return null;
@@ -296,16 +305,19 @@ function profiles_state(string $dataDir, string $id)
  * Every action answers with this, so the sheet never has to guess what its own
  * write changed or fire a second request to find out.
  */
-function admin_state(string $dataDir, string $archiveDir, string $active): array
+function admin_state(string $dataDir, string $archiveDir, string $active, string $scopeDir, array $sites): array
 {
     return [
         'ok'       => true,
         'active'   => $active,
-        'sessions' => list_sessions($dataDir, $active),
-        'archive'  => archive_state($dataDir, $archiveDir),
+        'sessions' => list_sessions($dataDir, $active, $sites),
+        'archive'  => archive_state($scopeDir, $archiveDir),
         'usage'    => usage_state($dataDir),
-        'notice'   => notice_state($dataDir),
+        'notice'   => notice_state($scopeDir),
         'profiles' => profiles_state($dataDir, $active),
+        // 도메인 → 세션 표 (M56). 비어 있으면 `SITES`를 안 쓰는 설치라는 뜻이고,
+        // 화면은 M46의 「전환」을 그대로 그린다.
+        'sites'    => $sites,
     ];
 }
 
@@ -345,6 +357,10 @@ if (!is_array($config) || !isset($config['DATA_DIR'])) {
     fail(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
 }
 
+// 관리자 코드는 도메인과 무관하게 하나다 — 이 화면은 서버를 가진 사람의 것이라
+// 어느 여행의 주소로 들어와도 모든 세션이 보인다. 도메인은 「지금 이 화면이 어느
+// 여행의 것인가」(활성 표시·공지·보관 폴더)만 정한다 (M56).
+$site       = tb_site($config);
 $adminToken = isset($config['ADMIN_TOKEN']) ? (string) $config['ADMIN_TOKEN'] : '';
 $dataDir    = rtrim((string) $config['DATA_DIR'], '/');
 $archiveDir = isset($config['ARCHIVE_DIR']) ? rtrim((string) $config['ARCHIVE_DIR'], '/') : '';
@@ -357,23 +373,22 @@ if ($adminToken === '' || $adminToken === 'change-me-to-another-long-random-stri
  * Auth — before anything touches the disk
  * ------------------------------------------------------------------ */
 
-$presented = $_SERVER['HTTP_X_ADMIN_TOKEN'] ?? '';
-if (!is_string($presented) || !hash_equals($adminToken, $presented)) {
-    fail(401, 'unauthorized');
-}
+tb_require_code($dataDir, $adminToken, $_SERVER['HTTP_X_ADMIN_TOKEN'] ?? '');
 
 if (!is_dir($dataDir) && !@mkdir($dataDir, 0770, true) && !is_dir($dataDir)) {
     fail(500, 'storage_error', 'DATA_DIR을 만들 수 없어요.');
 }
 
-$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$scopeDir = tb_scope_dir($dataDir, $site);
+$sites    = $site['sites'];
+$method   = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 /* ------------------------------------------------------------------ *
  * GET — the whole admin screen in one response
  * ------------------------------------------------------------------ */
 
 if ($method === 'GET' || $method === 'HEAD') {
-    $active = active_session($dataDir);
+    $active = $site['session'] ?? active_session($dataDir);
 
     // ?action=export — one session's workspace, byte for byte (M47).
     //
@@ -395,7 +410,7 @@ if ($method === 'GET' || $method === 'HEAD') {
         exit;
     }
 
-    respond(200, admin_state($dataDir, $archiveDir, $active));
+    respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
 }
 
 if ($method !== 'POST') {
@@ -418,7 +433,7 @@ if (!is_array($request)) {
 }
 
 $action = isset($request['action']) && is_string($request['action']) ? $request['action'] : '';
-$active = active_session($dataDir);
+$active = $site['session'] ?? active_session($dataDir);
 
 /**
  * Trims a piece of user text to `$max` **characters**. `''` stays `''`.
@@ -464,7 +479,7 @@ if ($action === 'create') {
     ]));
     // Creating is not activating. Making a session and moving everybody into it
     // are two decisions, and the second one gets its own confirmation.
-    respond(200, admin_state($dataDir, $archiveDir, $active));
+    respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
 }
 
 if ($action === 'rename') {
@@ -481,10 +496,14 @@ if ($action === 'rename') {
     if (!write_atomic($dir . '/session.json', encode($meta))) {
         fail(500, 'storage_error', '이름을 저장할 수 없어요.');
     }
-    respond(200, admin_state($dataDir, $archiveDir, $active));
+    respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
 }
 
 if ($action === 'activate') {
+    // 도메인이 세션을 정하는 서버에는 「모두를 옮기는」 스위치가 없다 (M56).
+    if ($site['fixed']) {
+        fail(409, 'fixed_by_domain', '이 서버는 도메인마다 여행이 정해져 있어요. config.php의 SITES에서 바꿔 주세요.');
+    }
     $id = $requireId($request);
     $dir = $dataDir . '/sessions/' . $id;
     // Activating a session nobody has pushed into yet is legal — that is what a
@@ -495,7 +514,7 @@ if ($action === 'activate') {
     if (!write_atomic($dataDir . '/active.json', encode(['active' => $id]))) {
         fail(500, 'storage_error', '활성 세션을 저장할 수 없어요.');
     }
-    respond(200, admin_state($dataDir, $archiveDir, $id));
+    respond(200, admin_state($dataDir, $archiveDir, $id, $scopeDir, $sites));
 }
 
 if ($action === 'archive-settings') {
@@ -505,10 +524,14 @@ if ($action === 'archive-settings') {
     if ($folder !== '' && preg_match(FOLDER_PATTERN, $folder) !== 1) {
         fail(400, 'bad_folder', '폴더 이름은 영문 소문자·숫자·하이픈만 쓸 수 있어요.');
     }
-    if (!write_atomic($dataDir . '/archive-settings.json', encode(['folder' => $folder]))) {
+    // 아직 아무도 저장한 적 없는 여행이면 그 폴더가 없다.
+    if (!is_dir($scopeDir)) {
+        @mkdir($scopeDir, 0770, true);
+    }
+    if (!write_atomic($scopeDir . '/archive-settings.json', encode(['folder' => $folder]))) {
         fail(500, 'storage_error', '보관함 설정을 저장할 수 없어요.');
     }
-    respond(200, admin_state($dataDir, $archiveDir, $active));
+    respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
 }
 
 /* --- M47 ----------------------------------------------------------- */
@@ -527,7 +550,7 @@ if ($action === 'lock' || $action === 'unlock') {
     if (!write_atomic($dir . '/session.json', encode($meta))) {
         fail(500, 'storage_error', '보관 상태를 저장할 수 없어요.');
     }
-    respond(200, admin_state($dataDir, $archiveDir, $active));
+    respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
 }
 
 if ($action === 'notice') {
@@ -536,10 +559,13 @@ if ($action === 'notice') {
     // An empty text is 내리기, not an error: the same button either way, and
     // `data.php` reads a blank notice as no notice.
     $payload = $text === '' ? ['text' => '', 'at' => 0] : ['text' => $text, 'at' => (int) round(microtime(true) * 1000)];
-    if (!write_atomic($dataDir . '/notice.json', encode($payload))) {
+    if (!is_dir($scopeDir)) {
+        @mkdir($scopeDir, 0770, true);
+    }
+    if (!write_atomic($scopeDir . '/notice.json', encode($payload))) {
         fail(500, 'storage_error', '공지를 저장할 수 없어요.');
     }
-    respond(200, admin_state($dataDir, $archiveDir, $active));
+    respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
 }
 
 if ($action === 'profiles') {
@@ -576,7 +602,7 @@ if ($action === 'profiles') {
     if (!write_atomic($dir . '/profiles.json', encode($out === [] ? new stdClass() : $out))) {
         fail(500, 'storage_error', '프로필을 저장할 수 없어요.');
     }
-    respond(200, admin_state($dataDir, $archiveDir, $active));
+    respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
 }
 
 if ($action === 'backups') {
@@ -657,7 +683,7 @@ if ($action === 'restore') {
 
     flock($lock, LOCK_UN);
     fclose($lock);
-    respond(200, admin_state($dataDir, $archiveDir, $active));
+    respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
 }
 
 fail(400, 'bad_request', '알 수 없는 action이에요.');

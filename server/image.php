@@ -55,6 +55,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/site.php';
+
 /**
  * Largest photo body accepted, 600KB.
  *
@@ -173,11 +175,14 @@ if (!is_file($configPath)) {
 /** @var array{SYNC_TOKEN:string, DATA_DIR:string} $config */
 $config = require $configPath;
 
-if (!is_array($config) || !isset($config['SYNC_TOKEN'], $config['DATA_DIR'])) {
-    fail(500, 'not_configured', 'config.php에 SYNC_TOKEN과 DATA_DIR이 필요해요.');
+if (!is_array($config) || !isset($config['DATA_DIR'])) {
+    fail(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
 }
 
-$syncToken = (string) $config['SYNC_TOKEN'];
+// 도메인이 여행을 정하고, 그 여행이 접속 코드를 정한다 (M56 — site.php).
+$site = tb_site($config);
+
+$syncToken = $site['token'];
 $dataDir   = rtrim((string) $config['DATA_DIR'], '/');
 
 if ($syncToken === '' || $syncToken === 'change-me-to-a-long-random-string') {
@@ -188,10 +193,7 @@ if ($syncToken === '' || $syncToken === 'change-me-to-a-long-random-string') {
  * Auth — before anything touches the disk
  * ------------------------------------------------------------------ */
 
-$presented = $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '';
-if (!is_string($presented) || !hash_equals($syncToken, $presented)) {
-    fail(401, 'unauthorized');
-}
+tb_require_code($dataDir, $syncToken, $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '');
 
 /* ------------------------------------------------------------------ *
  * Which session (M46)
@@ -202,7 +204,7 @@ if (!is_string($presented) || !hash_equals($syncToken, $presented)) {
  * of a one-time operation, each able to race the other.
  * ------------------------------------------------------------------ */
 
-$sessionId  = active_session($dataDir);
+$sessionId  = $site['session'] ?? active_session($dataDir);
 $sessionDir = $dataDir . '/sessions/' . $sessionId;
 $photoDir   = $sessionDir . '/photos';
 

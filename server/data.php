@@ -63,6 +63,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/site.php';
+
 /** Largest PUT body we will even look at. */
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 
@@ -299,11 +301,14 @@ if (!is_file($configPath)) {
 /** @var array{SYNC_TOKEN:string, DATA_DIR:string} $config */
 $config = require $configPath;
 
-if (!is_array($config) || !isset($config['SYNC_TOKEN'], $config['DATA_DIR'])) {
-    fail(500, 'not_configured', 'config.php에 SYNC_TOKEN과 DATA_DIR이 필요해요.');
+if (!is_array($config) || !isset($config['DATA_DIR'])) {
+    fail(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
 }
 
-$syncToken = (string) $config['SYNC_TOKEN'];
+// 도메인이 여행을 정하고, 그 여행이 접속 코드를 정한다 (M56 — site.php).
+$site = tb_site($config);
+
+$syncToken = $site['token'];
 $dataDir   = rtrim((string) $config['DATA_DIR'], '/');
 
 if ($syncToken === '' || $syncToken === 'change-me-to-a-long-random-string') {
@@ -314,10 +319,7 @@ if ($syncToken === '' || $syncToken === 'change-me-to-a-long-random-string') {
  * Auth — before anything touches the disk
  * ------------------------------------------------------------------ */
 
-$presented = $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '';
-if (!is_string($presented) || !hash_equals($syncToken, $presented)) {
-    fail(401, 'unauthorized');
-}
+tb_require_code($dataDir, $syncToken, $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '');
 
 /* ------------------------------------------------------------------ *
  * Which session (M46) — after auth, because it touches the disk
@@ -325,7 +327,7 @@ if (!is_string($presented) || !hash_equals($syncToken, $presented)) {
 
 migrate_legacy_sessions($dataDir);
 
-$sessionId  = active_session($dataDir);
+$sessionId  = $site['session'] ?? active_session($dataDir);
 $sessionDir = session_dir($dataDir, $sessionId);
 $dataFile   = $sessionDir . '/data.json';
 $lockFile   = $sessionDir . '/.lock';
@@ -425,7 +427,7 @@ if ($method === 'GET' || $method === 'HEAD') {
             // seconds, so none of these needs an endpoint of its own.
             'session'   => $sessionId,
             'locked'    => $archived,
-            'notice'    => read_notice($dataDir),
+            'notice'    => read_notice(tb_scope_dir($dataDir, $site)),
             'profiles'  => read_profiles($sessionDir),
             // 복원 도장 (M47) — see admin.php's `restore`. Clients that have
             // not acted on this stamp adopt the server copy wholesale instead
@@ -447,7 +449,7 @@ if ($method === 'GET' || $method === 'HEAD') {
         'updatedAt' => $envelope->updatedAt ?? 0,
         'session'    => $sessionId,
         'locked'     => $archived,
-        'notice'     => read_notice($dataDir),
+        'notice'     => read_notice(tb_scope_dir($dataDir, $site)),
         'profiles'   => read_profiles($sessionDir),
         'restoredAt' => (int) ($envelope->restoredAt ?? 0),
         'data'       => $envelope->data,
@@ -589,7 +591,7 @@ respond(200, [
     'updatedAt'  => $updatedAt,
     'session'    => $sessionId,
     'locked'     => false,
-    'notice'     => read_notice($dataDir),
+    'notice'     => read_notice(tb_scope_dir($dataDir, $site)),
     'restoredAt' => $restoredAt,
 ]);
 

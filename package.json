@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:server": "python3 server/tests/server_test.py",
     "e2e": "playwright test",
     "icons": "node scripts/gen-icons.mjs"
   },

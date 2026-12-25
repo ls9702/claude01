@@ -47,6 +47,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/site.php';
+
 /** Largest POST body we will even look at — prompts are text, not uploads. */
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -106,11 +108,14 @@ if (!is_file($configPath)) {
 
 $config = require $configPath;
 
-if (!is_array($config) || !isset($config['SYNC_TOKEN'], $config['DATA_DIR'])) {
-    fail(500, 'not_configured', 'config.php에 SYNC_TOKEN과 DATA_DIR이 필요해요.');
+if (!is_array($config) || !isset($config['DATA_DIR'])) {
+    fail(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
 }
 
-$syncToken = (string) $config['SYNC_TOKEN'];
+// 도메인이 여행을 정하고, 그 여행이 접속 코드를 정한다 (M56 — site.php).
+$site = tb_site($config);
+
+$syncToken = $site['token'];
 $dataDir   = rtrim((string) $config['DATA_DIR'], '/');
 // Optional on purpose: a NAS that syncs but has no Gemini key is a supported
 // setup, and it answers the ping with `ai:false` rather than an error.
@@ -124,10 +129,7 @@ if ($syncToken === '' || $syncToken === 'change-me-to-a-long-random-string') {
  * Auth — before anything touches the disk or the network
  * ------------------------------------------------------------------ */
 
-$presented = $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '';
-if (!is_string($presented) || !hash_equals($syncToken, $presented)) {
-    fail(401, 'unauthorized');
-}
+tb_require_code($dataDir, $syncToken, $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '');
 
 /* ------------------------------------------------------------------ *
  * Routing

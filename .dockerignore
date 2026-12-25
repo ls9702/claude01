@@ -1,0 +1,7 @@
+*
+!dist
+!server
+!deploy/pi
+server/config.php
+server/data
+**/bootstrap-config.json

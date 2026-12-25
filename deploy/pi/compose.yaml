@@ -1,0 +1,50 @@
+# Trip Board (M56) — `docker compose -f deploy/pi/compose.yaml up -d --build`
+#
+# 서버의 상태는 전부 /srv/trip-board 아래 세 폴더다. 컨테이너는 언제 지워도 된다.
+name: trip-board
+
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/pi/Dockerfile
+    image: trip-board:local
+    restart: unless-stopped
+
+    # `127.0.0.1:`을 지우지 말 것. Docker가 여는 포트는 ufw를 거치지 않아서,
+    # 지우는 순간 내부망 전체에 열린다.
+    ports:
+      - "127.0.0.1:${TRIP_PORT:-8080}:8080"
+
+    volumes:
+      - ${TRIP_HOME:-/srv/trip-board}/config:/config:ro
+      - ${TRIP_HOME:-/srv/trip-board}/data:/data
+      - ${TRIP_HOME:-/srv/trip-board}/archive:/archive
+
+    # 뚫려도 할 수 있는 일이 적게: 일반 사용자, 읽기 전용 파일시스템, 권한 0.
+    user: "33:33"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 100
+    tmpfs:
+      - /tmp:uid=33,gid=33,mode=0700,size=160m
+      - /var/run/apache2:uid=33,gid=33,mode=0755
+      - /var/lock/apache2:uid=33,gid=33,mode=0755
+
+    # 공유기의 DNS를 쓰지 않는다 — 내부망으로 나가는 길을 막기 때문이다
+    # (block-lan.sh).
+    dns: [1.1.1.1, 1.0.0.1]
+    networks: [front]
+
+    # SD카드를 로그로 채우지 않는다.
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }
+
+networks:
+  front:
+    driver: bridge
+    driver_opts:
+      # 이름을 못 박아야 block-lan.sh가 이 다리만 골라 막을 수 있다.
+      com.docker.network.bridge.name: br-tripboard
