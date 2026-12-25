@@ -41,6 +41,7 @@ import { useServerStateStore } from '../stores/serverState';
 import { useSyncStore } from '../stores/syncStore';
 import { useUiStore } from '../stores/uiStore';
 import { useWorkspaceStore } from '../stores/workspaceStore';
+import { useAccessStore } from './access';
 import { SyncError, fetchMeta, fetchWorkspace, push, type SyncMeta } from './api';
 import { merge, workspaceEquals } from './merge';
 import { uploadPendingPhotos } from './photoSync';
@@ -125,6 +126,9 @@ function reportFailure(err: unknown): void {
     (typeof navigator !== 'undefined' && navigator.onLine === false);
   const message = err instanceof Error ? err.message : '동기화에 실패했어요';
   sync().setStatus(isNetwork ? 'offline' : 'error', message);
+  // 코드를 바꾼 날 (M56): 쓰던 코드가 거절되면 새 코드를 묻는다. 코드를 쓰지
+  // 않는 배포에서는 아무 일도 하지 않는다.
+  if (err instanceof SyncError && err.kind === 'auth') useAccessStore.getState().reject();
 }
 
 /* ------------------------------------------------------------------ *

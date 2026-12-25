@@ -158,6 +158,10 @@ function TokenGate({ onUnlock }: { onUnlock: (state: AdminState, token: string) 
 
 interface SessionRowProps {
   session: AdminSession;
+  /** 이 세션을 여는 도메인들 (M56). */
+  hosts: string[];
+  /** 도메인이 세션을 정하는 서버인가 — 그렇다면 「전환」은 없다. */
+  fixed: boolean;
   expanded: boolean;
   busy: boolean;
   onToggle: () => void;
@@ -182,6 +186,8 @@ interface SessionRowProps {
  */
 function SessionRow({
   session,
+  hosts,
+  fixed,
   expanded,
   busy,
   onToggle,
@@ -239,7 +245,7 @@ function SessionRow({
             </span>
             {session.active ? (
               <span data-testid="admin-session-active" className={CHIP_NEUTRAL}>
-                활성
+                {fixed ? '이 주소' : '활성'}
               </span>
             ) : null}
             {session.archived ? (
@@ -252,9 +258,17 @@ function SessionRow({
             {session.id} · {formatBytes(total)} · 사진 {session.photoCount}장 ·{' '}
             {stamp(session.updatedAt)}
           </span>
+          {fixed ? (
+            <span
+              data-testid="admin-session-hosts"
+              className="mt-0.5 block truncate text-micro font-normal text-ink-faint"
+            >
+              {hosts.length > 0 ? hosts.join(', ') : '연결된 주소 없음'}
+            </span>
+          ) : null}
         </button>
 
-        {session.active ? null : (
+        {session.active || fixed ? null : (
           <button
             type="button"
             data-testid="admin-activate"
@@ -551,7 +565,7 @@ export default function AdminSheet({ onClose }: { onClose: () => void }) {
           </p>
           {state.usage && state.usage.diskTotal > 0 ? (
             <p data-testid="admin-disk" className="mt-0.5 text-ink-faint">
-              NAS 여유 {formatBytes(state.usage.diskFree)} / {formatBytes(state.usage.diskTotal)}
+              서버 여유 {formatBytes(state.usage.diskFree)} / {formatBytes(state.usage.diskTotal)}
             </p>
           ) : null}
         </div>
@@ -576,6 +590,10 @@ export default function AdminSheet({ onClose }: { onClose: () => void }) {
               <SessionRow
                 key={session.id}
                 session={session}
+                fixed={state.sites.length > 0}
+                hosts={state.sites
+                  .filter((site) => site.session === session.id)
+                  .map((site) => site.host)}
                 busy={busy}
                 expanded={expanded === session.id}
                 profiles={state.profiles}
@@ -631,6 +649,12 @@ export default function AdminSheet({ onClose }: { onClose: () => void }) {
         {/* 새 세션 — 만들기와 전환은 두 개의 결정이다. */}
         <div className="border-t border-line pt-6">
           <h3 className={SECTION_TITLE_CLASS}>새 세션</h3>
+          {state.sites.length > 0 ? (
+            <p data-testid="admin-sites-note" className="mt-1 text-micro font-normal text-ink-faint">
+              이 서버는 주소마다 여행이 정해져 있어요. 새 여행을 열려면 config.php의 SITES에 주소를
+              추가하세요.
+            </p>
+          ) : null}
           <div className="mt-2 space-y-2">
             <input
               data-testid="admin-new-id"

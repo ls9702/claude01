@@ -257,7 +257,11 @@ test('사진 포함 백업이 붙인 사진까지 싣고, 지운 여행을 그�
   await expect(page.getByTestId('sync-settings')).toBeVisible();
   await page.getByTestId('sync-import-input').setInputFiles(backupPath!);
   const ask = page.getByTestId('import-restore-confirm');
-  if (await ask.isVisible().catch(() => false)) {
+  // 파일을 읽고 나서야 묻는다. 곧바로 한 번만 보고 지나가면 부하 아래에서 창이
+  // 늦게 떠 아무도 누르지 않는다(M56) — 묻거나 끝나거나 둘 중 하나를 기다린다.
+  const done = page.getByTestId('sync-notice').filter({ hasText: '가져왔어요' });
+  await expect(ask.or(done).first()).toBeVisible({ timeout: 30_000 });
+  if (await ask.isVisible()) {
     await page.getByTestId('confirm-accept').click();
   }
   // `photos.spec`이 그러듯 30초를 준다 — 사진 blob upsert까지 포함한 가져오기다.

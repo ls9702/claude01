@@ -4,6 +4,7 @@ import { useAiStore } from '../../ai/aiSettings';
 import { SYNC_STATUS_LABELS, useSyncStore } from '../../stores/syncStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { inviteLink, useAccessStore } from '../../sync/access';
 import { fetchMeta } from '../../sync/api';
 import {
   backupNudgeText,
@@ -23,6 +24,7 @@ import {
 import { otherProfileId, useProfileDef, useProfileStore } from '../../profile/profile';
 import { formatBytes, photoUsage } from '../../utils/photos';
 import { formatStamp } from '../../utils/time';
+import { copyText } from '../../utils/clipboard';
 import {
   clearSettings,
   isConfigured,
@@ -252,6 +254,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
   /** A picked backup waiting on the 복원 / 건너뛰기 question (B11). */
   const [restoreAsk, setRestoreAsk] = useState<{ file: File; count: number } | null>(null);
   // M14: the note lives in state so 저장/해제 can hide it without a re-mount.
+  const codeRequired = useAccessStore((s) => s.baseUrl !== null);
   const [bootstrapNote, setBootstrapNote] = useState(
     () => isBootstrapApplied() && isConfigured(),
   );
@@ -374,6 +377,14 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
       await refreshAiCapability();
       return { tone: 'ok', text: '동기화를 껐어요' };
     });
+
+  /** 동행이 코드를 치지 않고 들어오는 링크 (M56). 코드가 든 링크라 조심히 보낸다. */
+  const handleInvite = () =>
+    guard(async () =>
+      (await copyText(inviteLink(token)))
+        ? { tone: 'ok', text: '초대 링크를 복사했어요. 동행에게만 보내세요.' }
+        : { tone: 'bad', text: '복사하지 못했어요' },
+    );
 
   const handleSyncNow = () =>
     guard(async () => {
@@ -505,6 +516,19 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
           </p>
         )}
 
+        {codeRequired && token !== '' ? (
+          <button
+            type="button"
+            data-testid="access-invite"
+            onClick={() => void handleInvite()}
+            disabled={busy}
+            className={SECONDARY_BUTTON_CLASS}
+          >
+            <Icon name="copy" size={16} />
+            동행 초대 링크 복사
+          </button>
+        ) : null}
+
         <div>
           <label className={LABEL_CLASS} htmlFor="sync-base-url">
             서버 주소
@@ -518,7 +542,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
             spellCheck={false}
             value={baseUrl}
             onChange={(event) => setBaseUrl(event.target.value)}
-            placeholder="/api 또는 https://xxx.synology.me/travel/api"
+            placeholder="/api 또는 https://trip.example.com/api"
             className={INPUT_CLASS}
           />
           <p className="mt-2 text-micro font-normal text-ink-faint">
@@ -529,7 +553,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
 
         <div>
           <label className={LABEL_CLASS} htmlFor="sync-token">
-            토큰
+            접속 코드
           </label>
           <input
             id="sync-token"
@@ -539,7 +563,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
             spellCheck={false}
             value={token}
             onChange={(event) => setToken(event.target.value)}
-            placeholder="config.php의 SYNC_TOKEN"
+            placeholder="관리자에게 받은 코드"
             className={INPUT_CLASS}
           />
         </div>

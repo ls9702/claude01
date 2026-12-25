@@ -88,7 +88,18 @@ async function viewOf(
   // 읽으면 「(0,0)에서 열렸다」로 오독한다(M55 게이트에서 한 번, 부하 아래).
   // 폭이 잡힐 때까지 기다린 뒤에 읽는다.
   await expect.poll(async () => (await read()).w, { timeout: 5000 }).toBeGreaterThan(0);
-  return read();
+  // 끌기의 마지막 한 칸은 다음 프레임에 그려진다. 두 번 이어 같은 값이 나와야
+  // 「멈춘 자리」다 — 그 전에 읽으면 기억된 자리와 몇 px 어긋나 보인다(M56).
+  let last = await read();
+  await expect
+    .poll(async () => {
+      const now = await read();
+      const still = now.x === last.x && now.y === last.y && now.w === last.w;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  return last;
 }
 
 /* ------------------------------------------------------------------ *

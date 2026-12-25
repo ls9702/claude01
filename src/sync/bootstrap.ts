@@ -28,14 +28,17 @@
  * of wasted upload, once, in exchange for not needing a way to ask a server
  * what it already has.
  *
- * Deliberate trade-off, decided by the owner: the token in this file is
- * readable by anyone who can load the NAS page. Personal two-person
- * deployment behind HTTPS — convenience won.
+ * The token in this file is readable by anyone who can load the page. That was
+ * an accepted trade-off for a NAS in the living room; it is not one for a
+ * public address. So since M56 the file may say `"requireCode": true` instead
+ * of carrying a token, and the person types the code once — see `sync/access`.
+ * A file that still has a token keeps working exactly as before.
  */
 
 import { useAiStore, hasStoredAiSettings } from '../ai/aiSettings';
 import { normalizeGoogleMapsKey, useGoogleMapsKeyStore } from '../map/gmapsKey';
 import type { Millis } from '../types/models';
+import { useAccessStore } from './access';
 import { isConfigured, loadSettings, normalizeBaseUrl, saveSettings } from './settings';
 import { restartSync } from './syncEngine';
 
@@ -45,6 +48,8 @@ const OPTOUT_KEY = 'trip-board/bootstrap-optout';
 /** What a valid bootstrap file may carry. */
 export interface BootstrapConfig {
   sync?: { baseUrl: string; token: string };
+  /** 코드를 물어야 하는 서버의 주소 (M56). `sync`와 함께 오지 않는다. */
+  codeBaseUrl?: string;
   aiEnabled?: boolean;
   /**
    * 구글 지도 브라우저 키 (M41) — 있으면 이 기기가 구글 지도를 쓸 수 있다.
@@ -84,6 +89,12 @@ export function parseBootstrapConfig(raw: unknown): BootstrapConfig | null {
       token.trim().length > 0
     ) {
       out.sync = { baseUrl, token };
+    } else if (
+      record.requireCode === true &&
+      typeof baseUrl === 'string' &&
+      normalizeBaseUrl(baseUrl).length > 0
+    ) {
+      out.codeBaseUrl = normalizeBaseUrl(baseUrl);
     }
   }
 
@@ -93,7 +104,7 @@ export function parseBootstrapConfig(raw: unknown): BootstrapConfig | null {
   const googleMapsKey = normalizeGoogleMapsKey(record.googleMapsKey);
   if (googleMapsKey) out.googleMapsKey = googleMapsKey;
 
-  return out.sync || out.aiEnabled || out.googleMapsKey ? out : null;
+  return out.sync || out.codeBaseUrl || out.aiEnabled || out.googleMapsKey ? out : null;
 }
 
 /* ------------------------------------------------------------------ *
@@ -155,7 +166,7 @@ export function readAppliedMarker(): BootstrapApplied | null {
 }
 
 /** Records that the file's `baseUrl` is what this device is now pointed at. */
-function writeAppliedMarker(baseUrl: string): void {
+export function writeAppliedMarker(baseUrl: string): void {
   try {
     storage()?.setItem(
       APPLIED_KEY,
@@ -294,6 +305,20 @@ export async function applyBootstrapConfig(): Promise<boolean> {
       await restartSync();
       applied = true;
     }
+  }
+
+  // 코드를 요구하는 서버 (M56). 해제(opt-out)는 보지 않는다: 그 표시는 「파일이
+  // 몰래 다시 연결하지 마라」는 뜻인데, 여기서는 사람이 코드를 쳐야만 연결된다.
+  if (config.codeBaseUrl) {
+    const { baseUrl, token } = loadSettings();
+    const moved = readAppliedMarker() !== null && normalizeBaseUrl(baseUrl) !== config.codeBaseUrl;
+    if (isConfigured() && token !== '' && moved) {
+      saveSettings({ baseUrl: config.codeBaseUrl, token });
+      writeAppliedMarker(config.codeBaseUrl);
+      await restartSync();
+      applied = true;
+    }
+    useAccessStore.getState().require(config.codeBaseUrl, isConfigured() && token !== '');
   }
 
   // Only when the toggle has never been touched on this device — an explicit

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useProfileStore } from '../../profile/profile';
+import { useAccessStore } from '../../sync/access';
 import { useUiStore, type TabId } from '../../stores/uiStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useHashSync } from './HashSync';
@@ -13,6 +14,7 @@ import DrawView from '../draw/DrawView';
 import Icon from '../common/Icon';
 import NoticeBanner from '../common/NoticeBanner';
 import PersistBanner from '../common/PersistBanner';
+import AccessGate from '../common/AccessGate';
 import ProfilePicker from '../common/ProfilePicker';
 import UndoToast from '../common/UndoToast';
 import PlaceFixHost from '../map/PlaceFixHost';
@@ -51,6 +53,8 @@ export default function AppShell() {
   const hydrated = useWorkspaceStore((s) => s.hydrated);
   const activeTab = useUiStore((s) => s.activeTab);
   const profileId = useProfileStore((s) => s.profileId);
+  const gate = useAccessStore((s) => s.gate);
+  const settled = useAccessStore((s) => s.settled);
 
   // 개발 빌드 전용 카나리아 (M51). 레이아웃 뷰포트가 가시 영역보다 넓어지는
   // 순간 — 즉 위 `overflow-x: clip`이 못 막은 무언가가 body 포털에서 넘친
@@ -79,6 +83,10 @@ export default function AppShell() {
   }, []);
 
   if (!hydrated) return <Splash />;
+  // 코드가 먼저다 (M56) — 아직 들어오지도 않은 사람에게 「누구세요?」를 묻지 않는다.
+  if (gate) return <AccessGate gate={gate} />;
+  // 처음 온 기기만 기다린다: 코드를 물어야 하는지는 부트스트랩 파일이 안다.
+  if (!profileId && !settled) return <Splash />;
   // After the hydration gate, never before: the picker is the first thing this
   // device is asked, but it must not compete with the splash for the screen
   // (M13). Nothing else mounts until it is answered — there is no 건너뛰기,

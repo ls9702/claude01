@@ -174,3 +174,22 @@ describe('decideBootstrapSync', () => {
     expect(decide({ fileBaseUrl: '   ', configured: false, applied: null })).toBe('skip');
   });
 });
+
+describe('접속 코드를 요구하는 파일 (M56)', () => {
+  it('토큰 대신 주소만 읽는다', () => {
+    expect(parseBootstrapConfig({ sync: { baseUrl: '/api/' }, requireCode: true })).toEqual({
+      codeBaseUrl: '/api',
+    });
+  });
+
+  it('토큰이 있으면 지금까지처럼 토큰이 이긴다', () => {
+    expect(
+      parseBootstrapConfig({ sync: { baseUrl: '/api', token: 't' }, requireCode: true }),
+    ).toEqual({ sync: { baseUrl: '/api', token: 't' } });
+  });
+
+  it('requireCode 없이 토큰도 없으면 쓸 것이 없는 파일이다', () => {
+    expect(parseBootstrapConfig({ sync: { baseUrl: '/api' } })).toBeNull();
+    expect(parseBootstrapConfig({ sync: { baseUrl: '/api' }, requireCode: 'yes' })).toBeNull();
+  });
+});

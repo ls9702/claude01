@@ -76,6 +76,12 @@ export interface MockApi {
   baseUrl: string;
   /** Token the server expects in `X-Sync-Token`. */
   token: string;
+  /** 접속 코드를 바꾼다 (M56) — 옛 코드를 든 기기는 다음 요청부터 401이다. */
+  setToken: (next: string) => void;
+  /** 다음 요청들을 429로 막는다 — 코드를 너무 많이 틀린 주소 (M56). */
+  setThrottled: (throttled: boolean) => void;
+  /** 도메인 → 세션 표 (M56). 비면 M46처럼 「활성 세션 하나」다. */
+  setSites: (sites: { host: string; session: string }[]) => void;
   /** Current version counter — `0` until the first successful push. */
   version: () => number;
   /** The stored workspace, or `null` before the first push. */
@@ -309,6 +315,9 @@ export async function startMockApi(
   const sessions = new Map<string, MockSession>([['default', newSession('default')]]);
   let active = 'default';
   let sessionRejects = 0;
+  let liveToken = token;
+  let throttled = false;
+  let sites: { host: string; session: string }[] = [];
   let notice: { text: string; at: number } | null = null;
   let archiveFolder = '';
   const archivedPhotos: { name: string; bytes: number }[] = [];
@@ -383,6 +392,7 @@ export async function startMockApi(
     usage: { diskFree: 512 * 1024 * 1024 * 1024, diskTotal: 2 * 1024 * 1024 * 1024 * 1024, at: Date.now() },
     notice,
     profiles: Object.keys(current().profiles).length > 0 ? current().profiles : null,
+    sites,
   });
 
   const SESSION_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -562,10 +572,14 @@ export async function startMockApi(
       return;
     }
 
+    if (throttled) {
+      send(res, 429, { error: 'too_many_attempts' });
+      return;
+    }
     // Auth first, for every endpoint — `ai.php` guards its ping too, so an
     // unauthenticated scan cannot learn whether a key is configured, and
     // `image.php` guards everything so nobody browses the trip's photos.
-    if (req.headers['x-sync-token'] !== token) {
+    if (req.headers['x-sync-token'] !== liveToken) {
       send(res, 401, { error: 'unauthorized' });
       return;
     }
@@ -927,6 +941,19 @@ export async function startMockApi(
     baseUrl: `http://127.0.0.1:${port}`,
     token,
     adminToken,
+    setToken: (next: string) => {
+      liveToken = next;
+    },
+    setThrottled: (next: boolean) => {
+      throttled = next;
+    },
+    setSites: (next) => {
+      sites = next;
+      // 표에 적힌 여행은 아직 아무도 저장한 적 없어도 목록에 있다 (admin.php).
+      for (const { session } of next) {
+        if (!sessions.has(session)) sessions.set(session, newSession(session));
+      }
+    },
     version: () => current().stored?.version ?? 0,
     data: () => current().stored?.data ?? null,
     session: () => active,
@@ -965,6 +992,9 @@ export async function startMockApi(
       sessions.set('default', newSession('default'));
       active = 'default';
       sessionRejects = 0;
+      liveToken = token;
+      throttled = false;
+      sites = [];
       notice = null;
       archiveFolder = '';
       archivedPhotos.length = 0;

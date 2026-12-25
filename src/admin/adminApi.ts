@@ -70,6 +70,17 @@ export interface AdminState {
   usage: AdminUsage | null;
   notice: ServerNotice | null;
   profiles: ProfileOverrides | null;
+  /**
+   * 도메인 → 세션 (M56). 비어 있지 않으면 어느 여행이 열리는지는 주소가 정하고,
+   * 「모두를 옮기는」 전환은 없다.
+   */
+  sites: AdminSite[];
+}
+
+/** `config.php`의 `SITES` 한 줄. 접속 코드는 서버가 보내지 않는다. */
+export interface AdminSite {
+  host: string;
+  session: string;
 }
 
 /** One daily snapshot available to restore (M47). */
@@ -259,6 +270,9 @@ export function parseAdminState(body: unknown): AdminState {
       : null,
     notice: noticeText ? { text: noticeText, at: num(noticeRaw?.at) } : null,
     profiles: isRecord(body.profiles) ? (body.profiles as ProfileOverrides) : null,
+    sites: (Array.isArray(body.sites) ? body.sites : [])
+      .map((raw) => (isRecord(raw) ? { host: str(raw.host), session: str(raw.session) } : null))
+      .filter((site): site is AdminSite => site !== null && site.host !== '' && site.session !== ''),
   };
 }
 

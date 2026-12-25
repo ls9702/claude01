@@ -9,6 +9,7 @@ import { useWorkspaceStore } from './stores/workspaceStore';
 import { adoptTodoColumns } from './todo/migrate';
 import { adoptStayColumns } from './board/budgetOnce';
 import { adoptGourmetColumns } from './board/gourmetColumn';
+import { useAccessStore } from './sync/access';
 import { applyBootstrapConfig } from './sync/bootstrap';
 import { initSyncEngine } from './sync/syncEngine';
 
@@ -88,7 +89,13 @@ export default function App() {
     // Only THEN ping for AI capability (M11), so the very first load of a
     // fresh device ends with the correct statuses. Neither ever throws, and
     // GitHub Pages (no file, nothing configured) is untouched by both.
+    // 파일이 늦어도 화면을 붙잡아 두지는 않는다 (M56): 3초면 「누구세요?」로
+    // 넘어가고, 코드를 물어야 했다면 그때 문이 앞을 막는다.
+    const { settle } = useAccessStore.getState();
+    const giveUp = window.setTimeout(settle, 3000);
     void applyBootstrapConfig().finally(() => {
+      window.clearTimeout(giveUp);
+      settle();
       void refreshAiCapability();
     });
     return initSyncEngine();
