@@ -102,6 +102,7 @@ export default function TripFormDialog({ trip, onSubmit, onClose }: TripFormDial
     <Sheet
       title={trip ? '여행 수정' : '새 여행'}
       onClose={onClose}
+      draft={destination !== trip?.destination}
       testId="trip-form"
       footer={
         <div className="flex gap-2">

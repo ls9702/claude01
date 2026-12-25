@@ -27,9 +27,10 @@ export default function AiAskButton() {
         onClick={() => setOpen(true)}
         aria-label="AI 대화"
         title="AI 대화"
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-muted transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink"
+        className="inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full text-label text-ink-muted transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink lg:px-3"
       >
         <Icon name="sparkle" size={20} />
+        <span className="hidden lg:inline">AI 대화</span>
       </button>
 
       {open ? <AiChatSheet onClose={() => setOpen(false)} /> : null}

@@ -115,6 +115,7 @@ export default function ColumnEditSheet({
     <Sheet
       title="카테고리 수정"
       onClose={onClose}
+      draft={false}
       testId="column-form"
       footer={
         <div className="flex items-center justify-between gap-2">
@@ -180,7 +181,7 @@ export default function ColumnEditSheet({
           남아 상설 칸의 자동 이행이 이 여행을 다시 건드리지 않는다. */}
       <ColumnBehaviorToggle
         title="우리 맛집 카테고리"
-        description="가 보고 싶은 집들을 모아 두는 칸이에요. 카드마다 장르를 고를 수 있고, 지도의 ⭐ 버튼으로 켜고 끄며 봐요."
+        description="가 보고 싶은 집들을 모아 두는 칸이에요. 카드마다 장르를 고를 수 있고, 지도의 별 버튼으로 켜고 끄며 봐요."
         checked={gourmet}
         onToggle={() => setGourmet((current) => !current)}
         testId="column-gourmet-toggle"

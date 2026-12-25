@@ -1,3 +1,5 @@
+import { useDismiss } from '../../hooks/useDismiss';
+import { clip } from '../../utils/clip';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   moveElementPatch,
@@ -529,14 +531,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
   }, [page.id]);
 
   /** 팝오버는 바깥을 누르면 닫힌다 (카드의 일정 배지와 같은 규칙). */
-  useEffect(() => {
-    if (!linksOpen) return;
-    const onDown = (event: PointerEvent) => {
-      if (!linksRef.current?.contains(event.target as Node)) setLinksOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [linksOpen]);
+  useDismiss(linksRef, linksOpen, setLinksOpen);
 
   /** 알림 한 줄은 스스로 사라진다. */
   useEffect(() => {
@@ -936,12 +931,12 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
    * Space는 손 모드, 그 밖은 편집기의 단축키다.
    *
    * **입력칸에 글을 쓰는 중이면 전부 물러선다** — 「1」을 타이핑하다 도구가
-   * 바뀌면 그건 단축키가 아니라 사고다. 시트가 열려 있을 때도 마찬가지인데,
-   * 시트의 입력칸이 곧 포커스를 가져가므로 같은 규칙 하나로 덮인다.
+   * 바뀌면 그건 단축키가 아니라 사고다. 시트가 열려 있을 때도 마찬가지다.
    */
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (isTyping(event.target)) return;
+      if (document.querySelector('[role="dialog"]')) return;
 
       if (event.code === 'Space') {
         event.preventDefault();
@@ -991,12 +986,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
         return;
       }
       if (event.key === 'Escape') {
-        if (textAt) {
-          setTextAt(null);
-          setTextValue('');
-        } else if (selectedIds.size > 0) {
-          setSelectedIds(NO_SELECTION);
-        }
+        if (selectedIds.size > 0) setSelectedIds(NO_SELECTION);
         return;
       }
       // 화살표는 **1px**, Shift를 누르면 10px (M53-1). 마우스로는 닿지 않는
@@ -1052,7 +1042,6 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
     selection,
     setTool,
     snap,
-    textAt,
     undo,
   ]);
 
@@ -1487,7 +1476,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
     // 상한은 화면이 아니라 **저장 직전**에 건다 (M52a-fix ⑨): 500자를 넘는 글자
     // 하나는 페이지를 가로지르는 한 줄이 되고, 그것을 지우려면 그 줄을 찾아
     // 짚어야 한다.
-    const value = textValue.trim().slice(0, DRAW_TEXT_MAX);
+    const value = clip(textValue.trim(), DRAW_TEXT_MAX);
     const at = textAt;
     const size = textDraftSize;
     setTextAt(null);
@@ -2801,6 +2790,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
         <Sheet
           title={textAt.id ? '글자 고치기' : '글자 넣기'}
           testId="draw-text-sheet"
+          draft={false}
           onClose={() => setTextAt(null)}
           footer={
             <div className="flex gap-2">

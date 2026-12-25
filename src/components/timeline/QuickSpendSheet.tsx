@@ -34,7 +34,7 @@ export default function QuickSpendSheet({
   const total = cardSpent(live);
 
   return (
-    <Sheet title="지출 기록" onClose={onClose} testId="quick-spend-sheet">
+    <Sheet title="지출 기록" onClose={onClose} draft={false} testId="quick-spend-sheet">
       <div className="space-y-1">
         <p
           data-testid="quick-spend-card"

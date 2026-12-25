@@ -58,6 +58,7 @@ test('해제하면 다음 로드에서 다시 연결하지 않는다', async ({ 
 
   await page.getByTestId('sync-chip').click();
   await page.getByTestId('sync-clear').click();
+  await page.getByTestId('confirm-accept').click();
   await expect(page.getByTestId('sync-chip')).toHaveAttribute('data-status', 'off');
 
   await page.reload();

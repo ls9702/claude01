@@ -10,8 +10,13 @@ describe('parseSpans', () => {
     ]);
   });
 
-  it('아직 닫히지 않은 별표와 태그는 글자 그대로다', () => {
-    expect(parseSpans('**우메')).toEqual([{ text: '**우메', bold: false }]);
+  it('쓰는 중이라 짝이 없는 별표는 숨기고, 곱셈과 태그는 글자 그대로다', () => {
+    expect(parseSpans('**우메')).toEqual([{ text: '우메', bold: false }]);
+    expect(parseSpans('**하나** 다음 **둘')).toEqual([
+      { text: '하나', bold: true },
+      { text: ' 다음 둘', bold: false },
+    ]);
+    expect(parseSpans('2**3')).toEqual([{ text: '2**3', bold: false }]);
     expect(parseSpans('<img src=x>')).toEqual([{ text: '<img src=x>', bold: false }]);
   });
 });

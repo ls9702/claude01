@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLayer } from '../../hooks/useLayer';
 import { usePhotoUrl } from '../../stores/photoBlobs';
 import { schedulePhotoGc } from '../../stores/photoGc';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -92,6 +93,7 @@ export default function PhotoLightbox({
   };
 
   /** The last photo closed the lightbox — there is nothing left to look at. */
+  useLayer(onClose);
   useEffect(() => {
     if (count === 0) onClose();
   }, [count, onClose]);
@@ -108,12 +110,9 @@ export default function PhotoLightbox({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      // While the confirm dialog is up it owns Escape and the arrows.
+      // While the confirm dialog is up it owns the arrows.
       if (asking) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      } else if (event.key === 'ArrowRight') {
+      if (event.key === 'ArrowRight') {
         event.preventDefault();
         step(1);
       } else if (event.key === 'ArrowLeft') {
@@ -130,7 +129,7 @@ export default function PhotoLightbox({
     };
     // `step` closes over `count`, which is why it is not a dependency: the
     // listener is re-attached whenever either of those actually changes.
-  }, [asking, count, onClose]);
+  }, [asking, count]);
 
   const confirmDelete = (): void => {
     const photoId = current?.id;

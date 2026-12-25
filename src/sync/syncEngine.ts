@@ -428,21 +428,24 @@ export async function pollOnce(): Promise<void> {
     return;
   }
 
-  pollFailures = 0;
   adoptMeta(meta);
 
   // 세션 (M46) before the version, and not folded into the comparison below:
   // a brand-new session starts its own counter, so the number can be *equal*
   // while the workspace behind it is a different group's trip entirely.
-  if (meta.session && meta.session !== loadServerSession()) {
-    await syncNow();
-    return;
-  }
-
+  const switched = Boolean(meta.session) && meta.session !== loadServerSession();
   // The engine's own bookkeeping is the only copy of "what we last saw" — a
   // second one here would drift out of step with the 409 handling that uses it.
-  if (meta.version === sync().serverVersion) return;
+  const moved = meta.version !== sync().serverVersion;
+  // 지난번에 실패한 저장이 남아 있다. 디바운스는 깨끗함→더러움일 때만 걸리므로,
+  // 여기서 다시 올리지 않으면 앱을 다시 열 때까지 아무것도 올라가지 않는다.
+  const pending = !meta.locked && (workspace().dirty || sync().status !== 'idle');
+  if (!switched && !moved && !pending) {
+    pollFailures = 0;
+    return;
+  }
   await syncNow();
+  pollFailures = sync().status === 'idle' ? 0 : pollFailures + 1;
 }
 
 /**

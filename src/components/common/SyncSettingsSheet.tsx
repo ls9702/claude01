@@ -370,6 +370,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
       return { tone: 'ok', text: '저장했어요' };
     });
 
+  const [clearAsk, setClearAsk] = useState(false);
   const handleClear = () =>
     guard(async () => {
       clearSettings();
@@ -472,7 +473,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
           <button
             type="button"
             data-testid="sync-clear"
-            onClick={handleClear}
+            onClick={() => setClearAsk(true)}
             disabled={busy}
             className={DANGER_TEXT_BUTTON_CLASS}
           >
@@ -552,8 +553,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
             className={INPUT_CLASS}
           />
           <p className="mt-2 text-micro font-normal text-ink-faint">
-            data.php가 있는 폴더예요. 같은 서버에서 열었다면{' '}
-            <code className="rounded-xs bg-sunken px-1">/api</code>면 충분해요.
+            대개 <code className="rounded-xs bg-sunken px-1">/api</code> 그대로 두면 돼요.
           </p>
         </div>
 
@@ -592,7 +592,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
           <Fact term="마지막 동기화">
             <span data-testid="sync-last">{formatSyncedAt(lastSyncedAt)}</span>
           </Fact>
-          <Fact term="서버 버전">
+          <Fact term="저장 번호">
             <span data-testid="sync-version">{serverVersion}</span>
           </Fact>
           {lastError ? (
@@ -653,8 +653,8 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
             {AI_STATUS_TEXT[aiState]}
           </p>
           <p className="mt-2 text-micro font-normal text-ink-faint">
-            질문과 여행 이름, 일정, 카드 제목이 서버를 거쳐 Anthropic(Claude)으로 보내져요.
-            메모, 사진, 코멘트는 보내지 않아요. API 키는 서버에만 있어요.
+            질문과 여행 이름, 일정, 카드 제목, 예산과 지출 합계가 서버를 거쳐 Anthropic(Claude)으로
+            보내져요. 메모, 사진, 코멘트는 보내지 않아요.
           </p>
         </div>
 
@@ -744,7 +744,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
             className="hidden"
           />
           <p className="mt-3 text-micro font-normal text-ink-faint">
-            가져오기는 덮어쓰지 않고 지금 데이터와 합쳐요. 서버 없이도 로컬 저장으로 동작해요.
+            가져오기는 덮어쓰지 않고 지금 데이터와 합쳐요. 서버에 연결하지 않아도 이 기기에 저장돼요.
           </p>
           <p className="mt-2 text-micro font-normal text-ink-faint">
             내보내기에는 사진이 포함되지 않아요. 사진까지 옮기려면 「사진 포함 내보내기」를 쓰세요.
@@ -824,6 +824,19 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
 
       {adminOpen ? <AdminSheet onClose={() => setAdminOpen(false)} /> : null}
 
+      {clearAsk ? (
+        <ConfirmDialog
+          title="동기화를 끌까요?"
+          description="이 기기의 여행은 그대로 남아요. 서버 주소와 접속 코드는 지워져서, 다시 켜려면 코드를 새로 넣어야 해요."
+          confirmLabel="해제"
+          testId="sync-clear-confirm"
+          onConfirm={() => {
+            setClearAsk(false);
+            void handleClear();
+          }}
+          onCancel={() => setClearAsk(false)}
+        />
+      ) : null}
       {restoreAsk ? (
         <ConfirmDialog
           title={`백업에 삭제된 항목 ${restoreAsk.count}개가 있어요. 복원할까요?`}

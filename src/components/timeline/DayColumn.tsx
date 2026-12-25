@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
+import { useDismiss } from '../../hooks/useDismiss';
 import { useRegisterDayGrid } from '../../dnd/PlanDndContext';
 import { DND_DAY, dayDroppableId } from '../../dnd/planDnd';
 import type { BoardColumn, Card, Day, Id, TimelineEntry } from '../../types/models';
@@ -97,14 +98,7 @@ export default function DayColumn({
     [setNodeRef, registerGrid],
   );
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (event: PointerEvent) => {
-      if (!headerRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [menuOpen]);
+  useDismiss(headerRef, menuOpen, setMenuOpen);
 
   // Lanes are packed over the **drawn** spans, not the stored ones: two 새벽
   // entries pinned to the same top edge overlap on screen even though their

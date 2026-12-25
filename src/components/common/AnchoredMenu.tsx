@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useLayer } from '../../hooks/useLayer';
 
 interface AnchoredMenuProps {
   /** The button the menu hangs from; `null` while it has not mounted yet. */
@@ -70,23 +71,19 @@ export default function AnchoredMenu({ anchor, onClose, testId, children }: Anch
     };
   }, [anchor]);
 
+  useLayer(onClose);
   useEffect(() => {
     const onDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (panelRef.current?.contains(target)) return;
       // The trigger toggles itself — closing here too would re-open instantly.
       if (anchor?.contains(target)) return;
+      // 메뉴를 닫는 손짓은 거기서 끝난다 — 밑의 그림판에 스티커를 찍지 않는다.
+      event.stopPropagation();
       onClose();
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('pointerdown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
   }, [anchor, onClose]);
 
   return createPortal(

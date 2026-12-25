@@ -142,7 +142,9 @@ export function EntrySurface({
 interface EntryGhostProps {
   card: Card;
   color: string;
-  entry: TimelineEntry;
+  icon: string;
+  startMin: number;
+  durationMin: number;
   /** Ghost width in px — matches the day column so the drop reads honestly. */
   width: number;
 }
@@ -157,17 +159,18 @@ const RESIZE_HANDLE_PX = 12;
 const RESIZE_HANDLE_MIN_BLOCK_PX = 24;
 
 /** Drag ghost for an entry: the same surface at its real height. */
-export function EntryGhost({ card, color, entry, width }: EntryGhostProps) {
+export function EntryGhost({ card, color, icon, startMin, durationMin, width }: EntryGhostProps) {
   return (
     <div
+      data-testid="entry-ghost"
       className="rotate-[0.75deg] opacity-90 shadow-float"
-      style={{ width, height: Math.max(minToY(entry.durationMin, PX_PER_MIN), 24) }}
+      style={{ width, height: Math.max(minToY(durationMin, PX_PER_MIN), 24) }}
     >
       <EntrySurface
         title={card.title}
-        icon="📌"
+        icon={icon}
         color={color}
-        timeRange={formatTimeRange(entry.startMin, entry.durationMin)}
+        timeRange={formatTimeRange(startMin, durationMin)}
       />
     </div>
   );
@@ -320,6 +323,9 @@ export default function EntryBlock({
       {...attributes}
       {...(pinned ? {} : listeners)}
       onClick={() => onOpen(entry)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(entry);
+      }}
       data-testid="timeline-entry"
       data-draggable={pinned ? 'false' : 'true'}
       data-entry-id={entry.id}
@@ -376,13 +382,11 @@ export default function EntryBlock({
         onClick={(event) => event.stopPropagation()}
         // This one *is* a drag handle, and a 12px strip is nobody's scroller.
         style={{ touchAction: 'none', height: handlePx }}
-        // The bar only appears on hover/focus: parked permanently it reads as a
-        // scrollbar sitting inside the block (M9 §4.4-7).
         className="absolute inset-x-1 bottom-0 grid cursor-ns-resize place-items-end justify-center rounded-b-md pb-px"
       >
         <span
           aria-hidden="true"
-          className="h-1 w-6 rounded-full bg-line-strong opacity-0 transition-opacity duration-[140ms] ease-quick group-hover:opacity-100 group-focus-within:opacity-100"
+          className="h-1 w-6 rounded-full bg-line-strong"
         />
       </div>
       ) : null}

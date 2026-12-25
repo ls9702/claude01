@@ -154,7 +154,7 @@ export default function ChatBubble({
       {message.citations.length > 0 ? (
         <div>
           <p className="text-micro text-ink-muted">출처</p>
-          <ul className="mt-1 space-y-1">
+          <ul>
             {message.citations.map((citation) => (
               <li key={citation.uri}>
                 <a
@@ -162,7 +162,7 @@ export default function ChatBubble({
                   href={citation.uri}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex max-w-full items-center gap-1 text-micro text-ink-muted underline decoration-line underline-offset-4 hover:text-ink"
+                  className="inline-flex max-w-full items-center gap-1 py-2 text-micro text-ink-muted underline decoration-line underline-offset-4 hover:text-ink"
                 >
                   <Icon name="link" size={16} />
                   <span className="min-w-0 truncate">

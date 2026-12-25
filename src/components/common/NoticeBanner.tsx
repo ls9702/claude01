@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useServerStateStore } from '../../stores/serverState';
+import { useSyncStore } from '../../stores/syncStore';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { loadDismissedNotice, saveDismissedNotice, shouldShowNotice } from '../../sync/notice';
 import Icon from './Icon';
 
@@ -27,6 +29,9 @@ import Icon from './Icon';
  * corner and this is something the user has to *know*: what they type is
  * staying on this phone. Not dismissible — unlike a 공지 it is not news, it is
  * a condition, and it goes away by itself when the administrator unlocks it.
+ *
+ * 서버에 올리지 못한 변경이 있을 때도 같은 이유로 여기서 말한다. 구석의 점 하나로는
+ * 두 사람이 몇 시간씩 따로 계획을 짜게 된다.
  */
 export default function NoticeBanner() {
   const notice = useServerStateStore((s) => s.notice);
@@ -34,7 +39,19 @@ export default function NoticeBanner() {
   const [dismissed, setDismissed] = useState<string | null>(() => loadDismissedNotice());
 
   const showNotice = shouldShowNotice(notice, dismissed);
-  if (!showNotice && !locked) return null;
+  const status = useSyncStore((s) => s.status);
+  const lastError = useSyncStore((s) => s.lastError);
+  const dirty = useWorkspaceStore((s) => s.dirty);
+  // 다시 시도하는 동안(`syncing`)에는 앞의 말을 그대로 둔다 — 30초마다 깜빡이지 않게.
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    if (status === 'offline') setFailure('연결되면 저절로 올라가요.');
+    else if (status === 'error') setFailure(lastError ?? '');
+    else if (status !== 'syncing') setFailure(null);
+  }, [status, lastError]);
+  const unsent = failure !== null && dirty && !locked;
+
+  if (!showNotice && !locked && !unsent) return null;
 
   const close = (): void => {
     const text = notice?.text ?? '';
@@ -73,6 +90,17 @@ export default function NoticeBanner() {
         >
           <Icon name="lock" size={16} className="shrink-0 text-ink-faint" />
           보관된 세션이에요 — 읽기 전용이라 변경한 내용은 서버에 저장되지 않아요.
+        </p>
+      ) : null}
+
+      {unsent ? (
+        <p
+          role="status"
+          data-testid="unsent-banner"
+          className="flex items-center gap-2 rounded-md border border-warn/35 bg-warn-wash px-3 py-2 text-micro font-normal text-warn-ink"
+        >
+          <Icon name="alert" size={16} className="shrink-0 text-warn" />
+          <span className="min-w-0">바뀐 내용이 아직 이 기기에만 있어요. {failure}</span>
         </p>
       ) : null}
     </div>

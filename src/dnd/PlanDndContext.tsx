@@ -19,6 +19,7 @@ import {
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { requestPlaceFix } from '../stores/placeFixQueue';
@@ -163,6 +164,7 @@ export default function PlanDndContext({ trip, columns, children }: PlanDndConte
   const notify = useUndoStore((s) => s.notify);
 
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [landingMin, setLandingMin] = useState<number | null>(null);
   const grids = useRef(new Map<Id, HTMLElement | null>());
   /** Latest pointer position, kept because dnd-kit's `delta` is not it. */
   const pointerY = useRef<number | null>(null);
@@ -241,12 +243,28 @@ export default function PlanDndContext({ trip, columns, children }: PlanDndConte
 
   const onDragStart = (event: DragStartEvent) => {
     setActiveId(String(event.active.id));
+    setLandingMin(null);
     const start = activatorClientY(event.activatorEvent);
     pointerY.current = start;
     // How far down the dragged thing the user grabbed it — an entry keeps that
-    // offset so the block does not jump its top edge onto the cursor.
-    const initial = event.active.rect.current.initial;
-    grabY.current = start != null && initial ? start - initial.top : null;
+    // offset so the block does not jump its top edge onto the cursor. Measured
+    // here: dnd-kit has not filled `active.rect` yet when this fires.
+    const block = (event.activatorEvent.target as Element | null)?.closest(
+      '[data-testid="timeline-entry"]',
+    );
+    grabY.current = start != null && block ? start - block.getBoundingClientRect().top : null;
+  };
+
+  /** 지금 놓으면 앉을 시각 — 끌려가는 블록이 이 시각을 달고 다닌다. */
+  const onDragMove = (event: DragMoveEvent) => {
+    const dayId = parseDayDroppableId(event.over ? String(event.over.id) : null);
+    const grid = dayId ? grids.current.get(dayId) : undefined;
+    if (!dayId || !grid || pointerY.current == null) {
+      setLandingMin(null);
+      return;
+    }
+    const top = pointerY.current - (grabY.current ?? 0) - grid.getBoundingClientRect().top;
+    setLandingMin(resolveDrop(workspace, dayId, yToMin(top, PX_PER_MIN))?.startMin ?? null);
   };
 
   const onDragEnd = (event: DragEndEvent) => {
@@ -351,7 +369,8 @@ export default function PlanDndContext({ trip, columns, children }: PlanDndConte
   const draggingEntry = activeId ? workspace.entries[parseEntryDraggableId(activeId) ?? ''] : undefined;
   const draggingCard = activeId ? workspace.cards[activeId] : undefined;
   const ghostCard = draggingCard ?? (draggingEntry ? workspace.cards[draggingEntry.cardId] : undefined);
-  const ghostColor = ghostCard ? (workspace.columns[ghostCard.columnId]?.color ?? 'slate') : 'slate';
+  const ghostColumn = ghostCard ? workspace.columns[ghostCard.columnId] : undefined;
+  const ghostColor = ghostColumn?.color ?? 'slate';
 
   return (
     <DayGridContext.Provider value={register}>
@@ -360,6 +379,7 @@ export default function PlanDndContext({ trip, columns, children }: PlanDndConte
         autoScroll={autoScroll}
         collisionDetection={planCollisionDetection}
         onDragStart={onDragStart}
+        onDragMove={onDragMove}
         onDragEnd={onDragEnd}
         onDragCancel={() => setActiveId(null)}
       >
@@ -376,7 +396,9 @@ export default function PlanDndContext({ trip, columns, children }: PlanDndConte
             <EntryGhost
               card={ghostCard}
               color={ghostColor}
-              entry={draggingEntry}
+              icon={ghostColumn?.icon ?? '📌'}
+              startMin={landingMin ?? draggingEntry.startMin}
+              durationMin={draggingEntry.durationMin}
               width={DAY_COLUMN_PX}
             />
           ) : draggingCard ? (

@@ -324,7 +324,7 @@ export default function TripListView() {
 
       {dialog?.kind === 'delete' ? (
         <ConfirmDialog
-          title={`'${dialog.trip.title}'을(를) 삭제할까요?`}
+          title={`'${dialog.trip.title}' 삭제할까요?`}
           description="이 여행의 보드 카테고리와 카드, 일정까지 모두 사라져요. 삭제 직후 10초 동안은 실행 취소할 수 있어요."
           confirmLabel="삭제"
           onConfirm={confirmDelete}

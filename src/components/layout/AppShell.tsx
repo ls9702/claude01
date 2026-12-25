@@ -12,6 +12,7 @@ import MapView from '../map/MapView';
 import MemoView from '../memo/MemoView';
 import DrawView from '../draw/DrawView';
 import Icon from '../common/Icon';
+import ErrorBoundary from '../common/ErrorBoundary';
 import NoticeBanner from '../common/NoticeBanner';
 import PersistBanner from '../common/PersistBanner';
 import AccessGate from '../common/AccessGate';
@@ -140,7 +141,10 @@ export default function AppShell() {
             이 순간 데이터가 사라지고 있다는 뜻이고, 이것은 읽어 두라는 뜻이다.
             둘이 같이 뜬 화면에서 순서가 곧 우선순위다. */}
         <NoticeBanner />
-        <View />
+        {/* 탭마다 새 울타리 — 한 화면이 넘어져도 탭 바와 다른 탭은 산다. */}
+        <ErrorBoundary key={activeTab}>
+          <View />
+        </ErrorBoundary>
       </main>
       <TabBar />
       <UndoToast />

@@ -233,7 +233,7 @@ export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapS
                 <>
                   {/* Budget and spend are two different questions; ranking them
                       in one list was what forced the "(예산)" hedge (§4.6-2). */}
-                  <p className="mt-4 text-micro text-ink-faint">아직 지출 없음</p>
+                  <p className="mt-4 text-micro text-ink-faint">예산만 있고 아직 안 쓴 곳</p>
                   <ul className="mt-2 space-y-3">{plannedCategories.map(categoryRow)}</ul>
                 </>
               ) : null}

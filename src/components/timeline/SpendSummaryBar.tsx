@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDismiss } from '../../hooks/useDismiss';
 import type { BoardColumn, Id } from '../../types/models';
 import { colorClasses } from '../../utils/colors';
 import { dualAmount, formatSymbolAmount, type DualAmount, type LocalRate } from '../../utils/money';
@@ -154,14 +155,7 @@ export default function SpendSummaryBar({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [open]);
+  useDismiss(rootRef, open, setOpen);
 
   const total = dualAmount(sheetBudget, currency, rate);
   const spentTotal = dualAmount(sheetSpent, currency, rate);

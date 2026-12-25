@@ -1,4 +1,11 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type Ref,
+} from 'react';
 import { isProfileId, useProfileStore } from '../../profile/profile';
 import { cardReadKey, latestCommentStamp } from '../../read/readState';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -58,6 +65,11 @@ function LedgerAuthor({ by, className = '' }: { by?: string; className?: string 
 /** True when both halves are usable — a rate of 0 is not a rate. */
 const hasLocal = hasLocalRate;
 
+/** 시트의 큰 「저장」이 부른다: 써 두고 「추가」·「등록」을 누르지 않은 것까지 담는다. */
+export interface LedgerHandle {
+  flush: () => void;
+}
+
 interface ExpenseInputRowProps extends LocalMoney {
   cardId: Id;
   /** Trip currency — what actually gets stored. */
@@ -65,6 +77,7 @@ interface ExpenseInputRowProps extends LocalMoney {
   autoFocus?: boolean;
   /** Fired after a receipt was written to the store. */
   onAdded?: (expenseId: Id) => void;
+  ref?: Ref<LedgerHandle>;
 }
 
 /**
@@ -85,6 +98,7 @@ export function ExpenseInputRow({
   fxRate,
   autoFocus = false,
   onAdded,
+  ref,
 }: ExpenseInputRowProps) {
   const addExpense = useWorkspaceStore((s) => s.addExpense);
   const local = hasLocal({ localCurrency, fxRate });
@@ -122,6 +136,8 @@ export function ExpenseInputRow({
     setLabel('');
     if (expenseId) onAdded?.(expenseId);
   };
+
+  useImperativeHandle(ref, () => ({ flush: submit }));
 
   /** These inputs live outside any form, so Enter needs wiring by hand. */
   const onEnter = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -218,6 +234,7 @@ interface CardLedgerProps extends LocalMoney {
   currency: string;
   /** Hide the 코멘트 half — the ledger is then just the receipts. */
   showComments?: boolean;
+  ref?: Ref<LedgerHandle>;
 }
 
 /**
@@ -235,6 +252,7 @@ export default function CardLedger({
   localCurrency,
   fxRate,
   showComments = true,
+  ref,
 }: CardLedgerProps) {
   const live = useWorkspaceStore((s) => s.workspace.cards[card.id]);
   const removeExpense = useWorkspaceStore((s) => s.removeExpense);
@@ -269,6 +287,14 @@ export default function CardLedger({
     addComment(card.id, comment);
     setComment('');
   };
+
+  const expenseRow = useRef<LedgerHandle | null>(null);
+  useImperativeHandle(ref, () => ({
+    flush: () => {
+      expenseRow.current?.flush();
+      submitComment();
+    },
+  }));
 
   return (
     <div className="mt-6 space-y-6 border-t border-line pt-6">
@@ -323,6 +349,7 @@ export default function CardLedger({
         )}
 
         <ExpenseInputRow
+          ref={expenseRow}
           cardId={card.id}
           currency={currency}
           localCurrency={localCurrency}

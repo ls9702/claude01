@@ -14,6 +14,7 @@ import { resolveBoardDrop, snapshotBoard } from '../../dnd/boardDnd';
 import { useProfileStore } from '../../profile/profile';
 import { cardsWithUnreadComments } from '../../read/readState';
 import { useUiStore } from '../../stores/uiStore';
+import { useUndoStore } from '../../stores/undoStore';
 import { deleteWithUndo } from '../../stores/undoDelete';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { summarizeSchedule } from '../../timeline/scheduleSummary';
@@ -107,6 +108,7 @@ export default function BoardView() {
   const addCard = useWorkspaceStore((s) => s.addCard);
   const updateCard = useWorkspaceStore((s) => s.updateCard);
   const deleteCard = useWorkspaceStore((s) => s.deleteCard);
+  const offerUndo = useUndoStore((s) => s.offer);
   const addColumn = useWorkspaceStore((s) => s.addColumn);
   const updateColumn = useWorkspaceStore((s) => s.updateColumn);
   const setColumnTodo = useWorkspaceStore((s) => s.setColumnTodo);
@@ -249,11 +251,25 @@ export default function BoardView() {
     if (move) moveCard(move.cardId, move.toColumnId, move.toIndex);
   };
 
-  const submitCard = (values: CardFormValues) => {
+  const submitCard = (values: CardFormValues, changed: Partial<CardFormValues>) => {
     if (dialog?.kind === 'card-create') {
-      addCard(trip.id, dialog.column.id, values);
-    } else if (dialog?.kind === 'card-edit') {
-      updateCard(dialog.card.id, values);
+      const id = addCard(trip.id, dialog.column.id, values);
+      // 새 카드는 칸의 맨 아래에 선다 — 긴 칸에서는 화면 밖이라, 데려가 보여 준다.
+      requestAnimationFrame(() =>
+        document
+          .querySelector(`[data-testid="board-card"][data-card-id="${id}"]`)
+          ?.scrollIntoView({ block: 'nearest' }),
+      );
+    } else if (dialog?.kind === 'card-edit' && Object.keys(changed).length > 0) {
+      const { card } = dialog;
+      const { cards, columns } = useWorkspaceStore.getState().workspace;
+      if (cards[card.id]) {
+        updateCard(card.id, changed);
+      } else if (columns[card.columnId]) {
+        // 고치는 사이 동행이 지운 카드다. 쓴 것을 말없이 버리지 않는다.
+        const id = addCard(trip.id, card.columnId, values);
+        if (id) offerUndo('그사이 지워진 카드라 새로 담았어요', () => deleteCard(id));
+      }
     }
     setDialog(null);
   };

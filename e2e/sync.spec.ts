@@ -283,6 +283,7 @@ test('해제하면 다시 로컬 전용으로 돌아간다', async ({ page }) =>
 
   await page.getByTestId('sync-chip').click();
   await page.getByTestId('sync-clear').click();
+  await page.getByTestId('confirm-accept').click();
   await expect(page.getByTestId('sync-notice')).toHaveText('동기화를 껐어요');
   await page.getByTestId('sheet-close').click();
 

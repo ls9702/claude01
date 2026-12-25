@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { useHoverNote, type NoteMarkProps } from '../common/HoverNote';
+import { useDismiss } from '../../hooks/useDismiss';
 import { useUiStore } from '../../stores/uiStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { DND_CARD } from '../../dnd/boardDnd';
@@ -112,14 +113,7 @@ export function CardSurface({
   const badgeRef = useRef<HTMLDivElement | null>(null);
   const hasBreakdown = (scheduleBreakdown?.length ?? 0) > 0;
 
-  useEffect(() => {
-    if (!popoverOpen) return;
-    const onDown = (event: PointerEvent) => {
-      if (!badgeRef.current?.contains(event.target as Node)) setPopoverOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [popoverOpen]);
+  useDismiss(badgeRef, popoverOpen, setPopoverOpen);
 
   /**
    * 이 카드가 가리키는 드로우 페이지 (M52b) — 없거나 지워졌으면 `undefined`.
@@ -190,13 +184,16 @@ export function CardSurface({
     });
   }
 
-  const shown = terse ? chips.slice(0, 1) : chips.slice(0, MAX_CHIPS);
+  // 누를 수 있는 칩은 접지 않는다 — ＋N은 열리지 않으므로, 접힌 스케치는 갈 길이 없다.
+  const shown = terse
+    ? chips.slice(0, 1)
+    : chips.filter((chip, index) => index < MAX_CHIPS || chip.onTap);
   // A tray card only has to be identifiable; it does not owe a chip count.
   const folded = terse ? 0 : chips.length - shown.length;
   // ＋2 says how many, never what. The tooltip says what, so the count is a
   // question the card can answer without being opened (M9 §4.2-5).
   const foldedTitle = chips
-    .slice(shown.length)
+    .filter((chip) => !shown.includes(chip))
     .map((chip) => chip.text)
     .join(' · ');
 
@@ -319,7 +316,7 @@ export function CardSurface({
                 event.stopPropagation();
                 if (hasBreakdown) setPopoverOpen((open) => !open);
               }}
-              className="inline-flex h-5 items-center gap-1 text-micro tabular-nums text-ink-muted"
+              className="-mx-2 inline-flex h-5 items-center gap-1 px-2 text-micro tabular-nums text-ink-muted"
             >
               <Icon name="calendar" size={16} />
               {scheduledCount}
@@ -522,6 +519,9 @@ export default function CardItem({
       {...listeners}
       {...hoverNote.anchorProps}
       onClick={() => onOpen(card)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(card);
+      }}
       data-testid="board-card"
       data-card-id={card.id}
       data-column-id={card.columnId}

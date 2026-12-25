@@ -458,6 +458,7 @@ export default function SheetWizard({
     <Sheet
       title={editing ? '시트 수정' : '새 시트'}
       onClose={onClose}
+      draft={false}
       testId="sheet-wizard"
       footer={
         <div className="space-y-3">

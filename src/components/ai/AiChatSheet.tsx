@@ -379,7 +379,8 @@ export default function AiChatSheet({
       }
     >
       <div className="flex min-h-[50dvh] flex-col gap-4">
-        <div className="flex items-center justify-between gap-2">
+        {/* 긴 대화에서도 손에 닿게 위에 붙어 있다. */}
+        <div className="sticky -top-1 z-10 -mx-4 -mt-1 flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-1">
           <button
             type="button"
             data-testid="ai-chat-list-toggle"
@@ -387,6 +388,7 @@ export default function AiChatSheet({
             onClick={toggleList}
             className={`${SMALL_GHOST} -ml-3`}
           >
+            <Icon name={listOpen ? 'chevron-left' : 'clock'} size={16} />
             {listOpen ? '대화로 돌아가기' : `${me.label}의 지난 대화`}
           </button>
           <button

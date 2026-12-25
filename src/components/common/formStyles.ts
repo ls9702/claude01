@@ -114,6 +114,10 @@ export const SQUARE_BUTTON_CLASS = `${withoutPadX(SECONDARY_BUTTON_CLASS)} w-11 
 export const COMPACT_ACTION_BUTTON_CLASS =
   `${withoutPadX(SECONDARY_BUTTON_CLASS)} w-11 shrink-0 sm:w-auto sm:px-4`;
 
+/** 같은 버튼이 **켜져 있을 때**. 흰 바탕의 레시피에 덧칠하면 흰 글씨만 남는다. */
+export const COMPACT_ACTION_BUTTON_ON_CLASS =
+  `${BTN_BASE} ${withoutPadX(BTN_SIZE)} w-11 shrink-0 border border-ink bg-inverse text-surface sm:w-auto sm:px-4`;
+
 /** 아이콘 전용 버튼(닫기, ⋯, 스크롤 화살표). 터치 44px는 호출부에서 확보한다. */
 export const ICON_BUTTON_CLASS =
   'inline-grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-faint ' +

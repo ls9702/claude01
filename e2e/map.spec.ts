@@ -299,7 +299,7 @@ test('보드↔지도를 두 번 오가도 지도가 회색이 되지 않는다'
   await expectLiveMap(page);
 });
 
-test('팝업에서 보드로 건너가 편집하고, 지도에서 제거한다', async ({ page }) => {
+test('팝업에서 보드로 건너가 편집하고, 위치를 지운다', async ({ page }) => {
   await stubNetwork(page);
   await page.goto('/');
   await createTrip(page, '도쿄 5일');
@@ -320,7 +320,7 @@ test('팝업에서 보드로 건너가 편집하고, 지도에서 제거한다',
   await page.getByTestId('sheet-close').click();
   await expect(page.getByTestId('card-form')).toHaveCount(0);
 
-  // 「지도에서 제거」 clears the location and empties the map.
+  // 「위치 지우기」 clears the location and empties the map.
   await page.getByTestId('tab-map').click();
   await expectLiveMap(page);
   await page.getByTestId('map-marker').click();
@@ -329,6 +329,12 @@ test('팝업에서 보드로 건너가 편집하고, 지도에서 제거한다',
   await expect(page.getByTestId('map-marker')).toHaveCount(0);
   await expect(page.getByTestId('map-empty')).toBeVisible();
   await expect(page.getByTestId('map-legend')).toHaveCount(0);
+
+  // 한 번의 누름으로 주소가 사라지지 않는다 — 되돌리면 핀이 제자리에 선다.
+  await page.getByTestId('undo-action').click();
+  await page.getByTestId('map-marker').click();
+  await page.getByTestId('map-popup-remove').click();
+  await expect(page.getByTestId('map-marker')).toHaveCount(0);
 
   await page.getByTestId('tab-board').click();
   await expect(page.getByTestId('card-chip-location')).toHaveCount(0);

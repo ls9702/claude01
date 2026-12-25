@@ -8,12 +8,12 @@ import {
   DAY_MIN,
   DAY_START_MIN,
   MIN_ENTRY_MIN,
-  SNAP_MIN,
   formatClock,
   formatDuration,
   formatTimeRange,
 } from '../../utils/time';
 import Sheet from '../common/Sheet';
+import StepButton from '../common/StepButton';
 import Icon from '../common/Icon';
 import { useSubmitLock } from '../common/useSubmitLock';
 import {
@@ -23,7 +23,6 @@ import {
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
-  SQUARE_BUTTON_CLASS,
 } from '../common/formStyles';
 import { dayTitle } from '../../timeline/dayLabel';
 import { dropTarget } from '../../timeline/dayWindow';
@@ -245,60 +244,48 @@ export default function ScheduleSheet({ card, onClose }: ScheduleSheetProps) {
           <div>
             <span className={LABEL_CLASS}>시작</span>
             <div className="mt-2 flex items-center gap-1">
-              <button
-                type="button"
-                data-testid="schedule-start-minus"
-                aria-label="시작 15분 줄이기"
-                onClick={() => stepStart(-SNAP_MIN)}
-                className={SQUARE_BUTTON_CLASS}
-              >
-                <Icon name="minus" size={16} />
-              </button>
+              <StepButton
+                testId="schedule-start-minus"
+                label="시작 15분 줄이기"
+                sign={-1}
+                onStep={stepStart}
+              />
               <output
                 data-testid="schedule-start-value"
                 className="flex-1 text-center text-body font-semibold tabular-nums text-ink"
               >
                 {formatClock(startMin)}
               </output>
-              <button
-                type="button"
-                data-testid="schedule-start-plus"
-                aria-label="시작 15분 늘리기"
-                onClick={() => stepStart(SNAP_MIN)}
-                className={SQUARE_BUTTON_CLASS}
-              >
-                <Icon name="plus" size={16} />
-              </button>
+              <StepButton
+                testId="schedule-start-plus"
+                label="시작 15분 늘리기"
+                sign={1}
+                onStep={stepStart}
+              />
             </div>
           </div>
 
           <div>
             <span className={LABEL_CLASS}>소요</span>
             <div className="mt-2 flex items-center gap-1">
-              <button
-                type="button"
-                data-testid="schedule-duration-minus"
-                aria-label="소요 시간 15분 줄이기"
-                onClick={() => stepDuration(-SNAP_MIN)}
-                className={SQUARE_BUTTON_CLASS}
-              >
-                <Icon name="minus" size={16} />
-              </button>
+              <StepButton
+                testId="schedule-duration-minus"
+                label="소요 시간 15분 줄이기"
+                sign={-1}
+                onStep={stepDuration}
+              />
               <output
                 data-testid="schedule-duration-value"
                 className="flex-1 text-center text-body font-semibold tabular-nums text-ink"
               >
                 {formatDuration(durationMin)}
               </output>
-              <button
-                type="button"
-                data-testid="schedule-duration-plus"
-                aria-label="소요 시간 15분 늘리기"
-                onClick={() => stepDuration(SNAP_MIN)}
-                className={SQUARE_BUTTON_CLASS}
-              >
-                <Icon name="plus" size={16} />
-              </button>
+              <StepButton
+                testId="schedule-duration-plus"
+                label="소요 시간 15분 늘리기"
+                sign={1}
+                onStep={stepDuration}
+              />
             </div>
           </div>
         </div>

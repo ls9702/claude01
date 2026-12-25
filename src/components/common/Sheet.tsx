@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useLayer } from '../../hooks/useLayer';
+import ConfirmDialog from './ConfirmDialog';
 import Icon from './Icon';
+import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './formStyles';
 import { raiseTapShield, watchPointerType } from './tapShield';
 
 /** 그래버를 이만큼 끌어내리면 닫는다. */
@@ -25,7 +28,24 @@ interface SheetProps {
   /** Sticky action row at the bottom of the panel. */
   footer?: ReactNode;
   testId?: string;
+  /**
+   * 「저장」을 눌러야 남는 시트라면 준다. 쓰던 것을 두고 닫으려 하면 한 번 묻는다.
+   *
+   * 글은 시트가 스스로 알아챈다. 칩이나 위치처럼 **골라서** 바뀌는 값은 시트가 볼 수
+   * 없으므로, 그런 것이 바뀌었을 때 `true`로 알려 준다.
+   */
+  draft?: boolean;
 }
+
+type TextField = HTMLInputElement | HTMLTextAreaElement;
+
+const isTextField = (node: unknown): node is TextField =>
+  node instanceof HTMLTextAreaElement ||
+  (node instanceof HTMLInputElement && node.type !== 'checkbox' && node.type !== 'file');
+
+/** 이 상자 안에서 Tab이 설 수 있는 자리들. */
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]';
 
 /**
  * Bottom sheet on mobile, centered modal from `sm` up.
@@ -39,8 +59,20 @@ interface SheetProps {
  * context. Mount/unmount it (don't keep it mounted with an `open` flag) — the
  * slide-up animation and the form state both reset that way.
  */
-export default function Sheet({ title, onClose, children, footer, testId }: SheetProps) {
+export default function Sheet({
+  title,
+  onClose,
+  children,
+  footer,
+  testId,
+  draft,
+}: SheetProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  /** 손댄 글 칸들과, 손대기 전에 들어 있던 글. */
+  const before = useRef(new Map<TextField, string>());
+  const [asking, setAsking] = useState(false);
   /** 이 시트가 열린 시각 — 오버레이의 300ms 가드가 본다. */
   const openedAt = useRef(Date.now());
   const [scrolled, setScrolled] = useState(false);
@@ -91,18 +123,50 @@ export default function Sheet({ title, onClose, children, footer, testId }: Shee
     };
   }, []);
 
+  const remember = (node: unknown): void => {
+    if (isTextField(node) && !before.current.has(node)) before.current.set(node, node.value);
+  };
+
+  /** 사람이 시트를 닫으려 할 때의 유일한 문. */
+  const requestClose = useCallback(() => {
+    const typed = [...before.current].some(
+      ([node, value]) => rootRef.current?.contains(node) && node.value !== value,
+    );
+    if (draft !== undefined && (draft || typed)) setAsking(true);
+    else onClose();
+  }, [draft, onClose]);
+  useLayer(requestClose);
+
+  // 열리면 포커스를 데려오고, 닫히면 있던 자리로 돌려보낸다. 그러지 않으면 키보드의
+  // Tab은 시트 뒤에 가려진 화면을 걸어 다닌다.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+    const from = document.activeElement;
+    if (!panelRef.current?.contains(from)) panelRef.current?.focus({ preventScroll: true });
+    remember(document.activeElement);
+    return () => {
+      if (from instanceof HTMLElement && !isTextField(from)) from.focus({ preventScroll: true });
     };
-    window.addEventListener('keydown', onKey);
+  }, []);
+
+  const keepTabInside = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    // 이 시트 위에 뜬 다른 층의 키도 React 트리를 타고 여기로 온다.
+    if (event.key !== 'Tab' || !event.currentTarget.contains(event.target as Node)) return;
+    const stops = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+      (node) => node.tabIndex >= 0 && node.offsetParent !== null,
+    );
+    const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+    if (document.activeElement !== edge && document.activeElement !== event.currentTarget) return;
+    event.preventDefault();
+    (event.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
+  };
+
+  useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      window.removeEventListener('keydown', onKey);
       document.body.style.overflow = previousOverflow;
     };
-  }, [onClose]);
+  }, []);
 
   /**
    * 그래버를 끌어내려 닫기 (모바일).
@@ -131,7 +195,7 @@ export default function Sheet({ title, onClose, children, footer, testId }: Shee
         /* the capture may already be gone */
       }
       setDragY(0);
-      if (offset > CLOSE_DRAG_PX) onClose();
+      if (offset > CLOSE_DRAG_PX) requestClose();
     };
 
     zone.setPointerCapture(event.pointerId);
@@ -142,6 +206,7 @@ export default function Sheet({ title, onClose, children, footer, testId }: Shee
 
   return createPortal(
     <div
+      ref={rootRef}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -155,19 +220,24 @@ export default function Sheet({ title, onClose, children, footer, testId }: Shee
     >
       <button
         type="button"
+        tabIndex={-1}
         aria-label="닫기"
         data-testid="sheet-overlay"
         onClick={() => {
           // 열자마자 떨어지는 click은 여는 손짓의 뒤끝이지 「밖을 눌렀다」가
           // 아니다 (M53-fix ③).
           if (Date.now() - openedAt.current < OVERLAY_GUARD_MS) return;
-          onClose();
+          requestClose();
         }}
         className="tb-overlay absolute inset-0 h-full w-full cursor-default bg-ink/45 backdrop-blur-[2px]"
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
+        onFocus={(event) => remember(event.target)}
+        onKeyDown={keepTabInside}
         style={dragY > 0 ? { transform: `translateY(${dragY}px)` } : undefined}
-        className="tb-sheet-panel relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-lg bg-surface shadow-float sm:max-w-[26rem] sm:rounded-lg lg:max-w-[32rem]"
+        className="tb-sheet-panel relative flex max-h-[92dvh] w-full flex-col overflow-hidden outline-none rounded-t-lg bg-surface shadow-float sm:max-w-[26rem] sm:rounded-lg lg:max-w-[32rem]"
       >
         {/* Says "drag me" on a phone — and now means it. The bar is 4px tall,
             so the *zone* that listens is the padded row around it; pointless on
@@ -191,7 +261,7 @@ export default function Sheet({ title, onClose, children, footer, testId }: Shee
           <h2 className="min-w-0 truncate text-title text-ink">{title}</h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             data-testid="sheet-close"
             aria-label="닫기"
             className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-faint transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink"
@@ -224,14 +294,26 @@ export default function Sheet({ title, onClose, children, footer, testId }: Shee
             <button
               type="button"
               data-testid="sheet-done"
-              onClick={onClose}
-              className="inline-flex h-11 w-full items-center justify-center rounded-md bg-inverse text-body font-semibold text-surface shadow-raise transition-colors duration-[140ms] ease-quick hover:brightness-125 lg:h-9"
+              onClick={requestClose}
+              // 쓰는 시트에서 가장 진한 버튼이 「닫기」면, 저장하는 줄 알고 누른다.
+              className={`${draft === undefined ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} w-full`}
             >
               닫기
             </button>
           )}
         </footer>
       </div>
+      {asking ? (
+        <ConfirmDialog
+          title="저장하지 않고 닫을까요?"
+          description="쓰던 내용이 사라져요."
+          confirmLabel="닫기"
+          cancelLabel="계속 쓰기"
+          testId="sheet-discard"
+          onConfirm={onClose}
+          onCancel={() => setAsking(false)}
+        />
+      ) : null}
     </div>,
     document.body,
   );

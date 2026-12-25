@@ -15,6 +15,7 @@ import { useGoogleMapsKey } from '../../map/gmapsKey';
 import { loadMapFilter, saveMapFilter } from '../../stores/mapFilterPref';
 import { loadRouteChoice, saveRouteChoice, storedDayId } from '../../stores/mapRoutePref';
 import { useUiStore } from '../../stores/uiStore';
+import { useUndoStore } from '../../stores/undoStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { BoardColumn, Card, Day, Id, Sheet as SheetModel } from '../../types/models';
 import { dayRouteWindowed } from '../../timeline/route';
@@ -361,6 +362,14 @@ const ROUTE_DAY_HEX: readonly string[] = [
 export default function MapView() {
   const workspace = useWorkspaceStore((s) => s.workspace);
   const updateCard = useWorkspaceStore((s) => s.updateCard);
+  const clearLocation = (card: Card): void => {
+    updateCard(card.id, { location: undefined });
+    useUndoStore
+      .getState()
+      .offer(`'${card.title}' 위치를 지웠어요`, () =>
+        updateCard(card.id, { location: card.location }),
+      );
+  };
   const activeTripId = useUiStore((s) => s.activeTripId);
   const activeSheetId = useUiStore((s) => s.activeSheetId);
   const setTab = useUiStore((s) => s.setTab);
@@ -1240,7 +1249,7 @@ export default function MapView() {
             fallback={destination}
             currency={trip.currency}
             onEditCard={editOnBoard}
-            onRemoveLocation={(card) => updateCard(card.id, { location: undefined })}
+            onRemoveLocation={clearLocation}
             onFail={() => setGoogleFailed(true)}
           />
         ) : (
@@ -1364,10 +1373,10 @@ export default function MapView() {
                     <button
                       type="button"
                       data-testid="map-popup-remove"
-                      onClick={() => updateCard(card.id, { location: undefined })}
+                      onClick={() => clearLocation(card)}
                       className={`${DANGER_TEXT_BUTTON_CLASS} w-full`}
                     >
-                      지도에서 제거
+                      위치 지우기
                     </button>
                   </div>
                 </div>

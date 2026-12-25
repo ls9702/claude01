@@ -790,7 +790,7 @@ export default function GoogleMapView({
               }}
               className={`${DANGER_TEXT_BUTTON_CLASS} w-full`}
             >
-              지도에서 제거
+              위치 지우기
             </button>
           </div>
         </div>

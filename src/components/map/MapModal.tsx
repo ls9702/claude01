@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useLayer } from '../../hooks/useLayer';
 import Icon from '../common/Icon';
 import { raiseTapShield, watchPointerType } from '../common/tapShield';
 
@@ -17,12 +18,9 @@ interface MapModalProps {
 /**
  * The modal the two location pickers sit in.
  *
- * It cannot be {@link ../common/Sheet}: both pickers open **on top of** the
- * card sheet, and `Sheet` closes itself on any Escape reaching `window`, which
- * would throw away the half-edited card underneath. This one listens in the
- * *capture* phase and stops the event there, so Escape closes exactly one
- * layer. It also sits a step higher (`z-60`) and, for `full`, lets its child
- * own the whole viewport so a map can fill it.
+ * Not a {@link ../common/Sheet}: it opens on top of the card sheet, so it sits a
+ * step higher (`z-60`) and, for `full`, lets its child own the whole viewport so
+ * a map can fill it.
  */
 export default function MapModal({
   title,
@@ -45,16 +43,7 @@ export default function MapModal({
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      // Keep the card sheet underneath open — this layer swallows the key.
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  useLayer(onClose);
 
   const full = variant === 'full';
 

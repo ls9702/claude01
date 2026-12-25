@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   USER_GENRE_EMOJI,
   USER_GENRE_LABEL,
@@ -16,7 +16,7 @@ import { normalizeUrl } from '../../utils/url';
 import LocationPreview from '../map/LocationPreview';
 import PinPicker from '../map/PinPicker';
 import PlaceSearch from '../map/PlaceSearch';
-import CardLedger, { numberOrUndefined, type LocalMoney } from '../common/CardLedger';
+import CardLedger, { numberOrUndefined, type LedgerHandle, type LocalMoney } from '../common/CardLedger';
 import CardPhotoStrip from '../common/CardPhotoStrip';
 import Icon from '../common/Icon';
 import Sheet from '../common/Sheet';
@@ -95,7 +95,8 @@ interface CardEditSheetProps extends LocalMoney {
   tripDestination?: GeoPoint;
   /** Timeline entries this card already has; shown next to 시간표에 추가. */
   scheduledCount?: number;
-  onSubmit: (values: CardFormValues) => void;
+  /** `changed`는 연 뒤에 **이 사람이 고친** 칸들만 — 고치기에는 이것만 쓴다. */
+  onSubmit: (values: CardFormValues, changed: Partial<CardFormValues>) => void;
   /**
    * Opens the schedule sheet. This is the dependable way onto the timeline on
    * touch devices, where the desktop rail-to-grid drag is not available.
@@ -138,11 +139,6 @@ export default function CardEditSheet({
   const [location, setLocation] = useState<GeoPoint | undefined>(card?.location);
   /**
    * 고른 장르 (M49). 모르는 값(옛 기기·다음 판이 뺀 갈래)은 「없음」으로 읽는다.
-   *
-   * 맛집 칸에서 저장하면 그 모르는 값은 정리된다 — 사람이 「아무 칩도 안 눌린」
-   * 화면을 보고 저장한 것이므로 화면과 데이터가 같아지는 쪽이 옳다. 맛집 칸이
-   * **아닌** 곳에서는 픽커 자체가 없으므로 아래 `submit`이 원래 값을 그대로
-   * 되돌려 싣는다.
    */
   const [genre, setGenre] = useState<UserGourmetGenre | null>(() =>
     userGenreOf(card?.gourmetGenre),
@@ -175,32 +171,45 @@ export default function CardEditSheet({
 
   const once = useSubmitLock();
 
+  const values: CardFormValues = {
+    title: title.trim(),
+    memo: memo.trim() || undefined,
+    // `tabelog.com/tokyo` becomes an absolute link here, once, on the way in
+    // — never at render time, where every reader would have to repeat it.
+    url: normalizeUrl(url),
+    location,
+    budget: parsedBudget,
+    defaultDurationMin: duration,
+    // 맛집 칸이 아니면 화면에 픽커가 없었으므로 고칠 자격도 없다.
+    gourmetGenre: gourmet ? (genre ?? undefined) : card?.gourmetGenre,
+    drawPageId,
+  };
+  /**
+   * 연 순간의 값. 시트를 열어 둔 사이 동행이 같은 카드의 예산을 고칠 수 있다. 화면의
+   * 값을 통째로 저장하면 내가 건드리지도 않은 칸까지 옛 값으로 되돌려 놓는다.
+   */
+  const [opened] = useState(values);
+  const changed = Object.fromEntries(
+    Object.entries(values).filter(([key, value]) => value !== opened[key as keyof CardFormValues]),
+  ) as Partial<CardFormValues>;
+
+  const ledger = useRef<LedgerHandle | null>(null);
+
   const submit = () => {
     if (!canSubmit) return;
     // 더블클릭이 카드를 두 장 만들지 않게 (M50) — 부모가 닫아 줄 때까지 버튼은
     // 아직 화면에 있다.
-    once(() =>
-      onSubmit({
-        title: title.trim(),
-        memo: memo.trim() || undefined,
-        // `tabelog.com/tokyo` becomes an absolute link here, once, on the way in
-        // — never at render time, where every reader would have to repeat it.
-        url: normalizeUrl(url),
-        location,
-        budget: parsedBudget,
-        defaultDurationMin: duration,
-        // 맛집 칸이 아니면 화면에 픽커가 없었으므로 고칠 자격도 없다 — 원래 값을
-        // 그대로 되돌려 싣는다 (`CardFormValues.gourmetGenre`).
-        gourmetGenre: gourmet ? (genre ?? undefined) : card?.gourmetGenre,
-        drawPageId,
-      }),
-    );
+    once(() => {
+      ledger.current?.flush();
+      onSubmit(values, changed);
+    });
   };
 
   return (
     <Sheet
       title={card ? '카드 수정' : `새 카드 · ${columnName}`}
       onClose={onClose}
+      draft={Object.keys(changed).length > 0}
       testId="card-form"
       footer={
         <div className="flex items-center justify-between gap-2">
@@ -609,6 +618,7 @@ export default function CardEditSheet({
 
       {card ? (
         <CardLedger
+          ref={ledger}
           card={card}
           currency={currency}
           localCurrency={localCurrency}

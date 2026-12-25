@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDismiss } from '../../hooks/useDismiss';
 import type { Id } from '../../types/models';
 import { formatBudget, formatCompactAmount } from '../../utils/money';
 import { hasSpend, type SpendTotals } from '../../utils/spend';
@@ -37,14 +38,7 @@ export default function SpendChip({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [open]);
+  useDismiss(rootRef, open, setOpen);
 
   if (!hasSpend(totals)) return null;
 

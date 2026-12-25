@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDismiss } from '../../hooks/useDismiss';
 import PlanDndContext from '../../dnd/PlanDndContext';
 import { useIsDesktop, useMediaQuery } from '../../hooks/useMediaQuery';
 import { useNowTick } from '../../hooks/useNowTick';
@@ -52,6 +53,7 @@ import {
   CHIP_BUTTON,
   CHIP_NOW,
   COMPACT_ACTION_BUTTON_CLASS,
+  COMPACT_ACTION_BUTTON_ON_CLASS,
   COUNT_BADGE_CLASS,
   GHOST_BUTTON_CLASS,
   POPOVER_CLASS,
@@ -191,6 +193,7 @@ export default function TimelineView() {
   const [pageIndex, setPageIndex] = useState(0);
   /** 한 줄 알림 — 「1일차로 이동했어요」 (M50). */
   const notify = useUndoStore((s) => s.notify);
+  const offerUndo = useUndoStore((s) => s.offer);
   /** The pager's own ⋯ menu — mobile only; desktop keeps it on the day header. */
   const [dayMenuOpen, setDayMenuOpen] = useState(false);
   const dayMenuRef = useRef<HTMLDivElement | null>(null);
@@ -569,14 +572,7 @@ export default function TimelineView() {
     if (safePage !== pageIndex) setPageIndex(safePage);
   }, [safePage, pageIndex]);
 
-  useEffect(() => {
-    if (!dayMenuOpen) return;
-    const onDown = (event: PointerEvent) => {
-      if (!dayMenuRef.current?.contains(event.target as Node)) setDayMenuOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
-  }, [dayMenuOpen]);
+  useDismiss(dayMenuRef, dayMenuOpen, setDayMenuOpen);
 
   /**
    * Scrolls the grid to `offsetMin` — minutes from the **top of the window**
@@ -632,6 +628,20 @@ export default function TimelineView() {
     else scrollToOffset(INITIAL_SCROLL_MIN);
   }, [trip?.id, sheet, days.length, focus, jumpToToday, scrollToOffset]);
 
+  /**
+   * 상세 시트를 **열 때** 이 배치가 보이던 일자 (M50, 헌터A #8).
+   *
+   * 시트 안에서 시작 시각을 05시 아래로 내리면 그 배치는 05시 창 규칙에 따라
+   * **앞 일자**의 것이 된다 — 시트의 부제는 그 사실을 바로 보여 주지만
+   * (「1일차 · 04:00–05:00」), 저장하고 닫으면 폰의 페이저는 여전히 2일차에
+   * 서 있고 방금까지 고치던 블록은 화면에서 사라진다. 지운 것도, 잘못 만든
+   * 것도 아닌데 없어진 것처럼 보이는 상태다.
+   *
+   * 그래서 열릴 때의 일자를 붙잡아 두었다가 닫을 때 견준다. 달라졌으면
+   * 페이저가 따라가고 한 줄로 말한다.
+   */
+  const sheetOpenedOnDay = useRef<string | null>(null);
+
   if (!trip) return <TripPrompt />;
 
   const visibleDays = isDesktop ? days : days.slice(safePage, safePage + 1);
@@ -647,19 +657,6 @@ export default function TimelineView() {
   const nothingPlaced = Object.values(entriesByDay).every((list) => list.length === 0);
   const dialogEntry = dialog?.kind === 'entry' ? workspace.entries[dialog.entry.id] : undefined;
 
-  /**
-   * 상세 시트를 **열 때** 이 배치가 보이던 일자 (M50, 헌터A #8).
-   *
-   * 시트 안에서 시작 시각을 05시 아래로 내리면 그 배치는 05시 창 규칙에 따라
-   * **앞 일자**의 것이 된다 — 시트의 부제는 그 사실을 바로 보여 주지만
-   * (「1일차 · 04:00–05:00」), 저장하고 닫으면 폰의 페이저는 여전히 2일차에
-   * 서 있고 방금까지 고치던 블록은 화면에서 사라진다. 지운 것도, 잘못 만든
-   * 것도 아닌데 없어진 것처럼 보이는 상태다.
-   *
-   * 그래서 열릴 때의 일자를 붙잡아 두었다가 닫을 때 견준다. 달라졌으면
-   * 페이저가 따라가고 한 줄로 말한다.
-   */
-  const sheetOpenedOnDay = useRef<string | null>(null);
   if (!dialogEntry) sheetOpenedOnDay.current = null;
   else if (sheetOpenedOnDay.current === null) {
     sheetOpenedOnDay.current = effectiveDayId(dialogEntry, dayOrder);
@@ -696,7 +693,9 @@ export default function TimelineView() {
     if (!targetId) return;
     if (targetId !== sheet?.id) setActiveSheet(targetId);
     const created = addDay(targetId);
-    if (created) setPageIndex(days.length);
+    if (!created) return;
+    setPageIndex(days.length);
+    offerUndo(`${days.length + 1}일차를 추가했어요`, () => deleteDay(created));
   };
 
   /**
@@ -775,14 +774,9 @@ export default function TimelineView() {
         onClick={toggleEdit}
         aria-label={editOn ? '수정 끄기' : '수정'}
         title={editOn ? '지속시간 조정 잠그기' : '지속시간 조정 열기'}
-        className={[
-          COMPACT_ACTION_BUTTON_CLASS,
-          // 켜져 있다는 것은 「지금 계획이 손끝에서 바뀔 수 있다」는 뜻이라,
-          // 칩 하나가 눌린 정도가 아니라 반전색으로 분명히 선다.
-          editOn ? 'border-ink bg-inverse text-surface hover:bg-inverse' : '',
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        // 켜져 있다는 것은 「지금 계획이 손끝에서 바뀔 수 있다」는 뜻이라, 칩
+        // 하나가 눌린 정도가 아니라 반전색으로 분명히 선다.
+        className={editOn ? COMPACT_ACTION_BUTTON_ON_CLASS : COMPACT_ACTION_BUTTON_CLASS}
       >
         <Icon name="pencil" size={16} />
         <span className="hidden sm:inline">수정</span>
@@ -1343,7 +1337,7 @@ export default function TimelineView() {
 
       {dialog?.kind === 'day-delete' ? (
         <ConfirmDialog
-          title={`'${dayTitle(dialog.day, dialog.index)}'을(를) 삭제할까요?`}
+          title={`'${dayTitle(dialog.day, dialog.index)}' 삭제할까요?`}
           /**
            * Two counts, and they are allowed to differ (B7).
            *

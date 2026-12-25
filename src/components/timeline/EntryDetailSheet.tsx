@@ -4,20 +4,19 @@ import type { Card, TimelineEntry } from '../../types/models';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import {
   DAY_MIN,
-  SNAP_MIN,
   formatDuration,
   formatTimeRange,
 } from '../../utils/time';
-import CardLedger, { type LocalMoney } from '../common/CardLedger';
+import CardLedger, { type LedgerHandle, type LocalMoney } from '../common/CardLedger';
 import CardPhotoStrip from '../common/CardPhotoStrip';
 import Sheet from '../common/Sheet';
+import StepButton from '../common/StepButton';
 import Icon from '../common/Icon';
 import {
   DANGER_TEXT_BUTTON_CLASS,
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
-  SQUARE_BUTTON_CLASS,
   TEXTAREA_CLASS,
 } from '../common/formStyles';
 
@@ -34,30 +33,24 @@ function Stepper({ label, value, testId, onStep }: StepperProps) {
     <div>
       <span className={LABEL_CLASS}>{label}</span>
       <div className="mt-2 flex items-center gap-2">
-        <button
-          type="button"
-          data-testid={`${testId}-minus`}
-          aria-label={`${label} 15분 줄이기`}
-          onClick={() => onStep(-SNAP_MIN)}
-          className={SQUARE_BUTTON_CLASS}
-        >
-          <Icon name="minus" size={16} />
-        </button>
+        <StepButton
+          testId={`${testId}-minus`}
+          label={`${label} 15분 줄이기`}
+          sign={-1}
+          onStep={onStep}
+        />
         <output
           data-testid={`${testId}-value`}
           className="h-11 flex-1 rounded-md bg-sunken py-3 text-center text-body font-semibold tabular-nums text-ink lg:h-9 lg:py-2"
         >
           {value}
         </output>
-        <button
-          type="button"
-          data-testid={`${testId}-plus`}
-          aria-label={`${label} 15분 늘리기`}
-          onClick={() => onStep(SNAP_MIN)}
-          className={SQUARE_BUTTON_CLASS}
-        >
-          <Icon name="plus" size={16} />
-        </button>
+        <StepButton
+          testId={`${testId}-plus`}
+          label={`${label} 15분 늘리기`}
+          sign={1}
+          onStep={onStep}
+        />
       </div>
     </div>
   );
@@ -116,6 +109,7 @@ export default function EntryDetailSheet({
   const updateEntryNote = useWorkspaceStore((s) => s.updateEntryNote);
   const [note, setNote] = useState(entry.note ?? '');
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
+  const ledger = useRef<LedgerHandle | null>(null);
 
   /**
    * Grows with the memo, capped so the sheet keeps its shape (M39).
@@ -161,6 +155,7 @@ export default function EntryDetailSheet({
     // 손질도, 비우면 필드를 키째 지우는 것도, 그대로면 아무 일도 하지 않는 것도
     // 전부 스토어 쪽 규칙이다 — 이 화면은 「저장」과 「닫기」만 안다 (M39).
     updateEntryNote(entry.id, note);
+    ledger.current?.flush();
     onClose();
   };
 
@@ -168,6 +163,7 @@ export default function EntryDetailSheet({
     <Sheet
       title={card?.title ?? '일정'}
       onClose={onClose}
+      draft={false}
       testId="entry-sheet"
       footer={
         <div className="flex items-center justify-between gap-2">
@@ -249,7 +245,7 @@ export default function EntryDetailSheet({
         ) : null}
 
         {card ? (
-          <CardLedger
+          <CardLedger ref={ledger}
             card={card}
             currency={currency}
             localCurrency={localCurrency}

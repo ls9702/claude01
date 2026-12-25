@@ -25,7 +25,9 @@ export function parseSpans(line: string): TextSpan[] {
     spans.push({ text: match[1], bold: true });
     last = match.index + match[0].length;
   }
-  if (last < line.length) spans.push({ text: line.slice(last), bold: false });
+  // 쓰는 중이거나 멈춘 답은 굵은 글씨가 열린 채 끝난다 — 짝 없는 기호는 보이지 않는다.
+  const rest = line.slice(last).replace(/(^|[^\p{L}\p{N}*])\*\*(?=\S|$)/u, '$1');
+  if (rest !== '') spans.push({ text: rest, bold: false });
   return spans;
 }
 
