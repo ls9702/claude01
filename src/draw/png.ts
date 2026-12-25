@@ -24,6 +24,7 @@
  * 순수한 부분(경계 계산·파일 이름)은 브라우저 없이 시험된다.
  */
 
+import fontUrl from '../assets/fonts/WantedSans-KS1001-400-700.woff2';
 import type { DrawPage } from '../types/models';
 import { elementBounds, type Box } from './geometry';
 import { visibleElements } from './pages';
@@ -143,9 +144,25 @@ export function pngFileName(title: string): string {
 /** 종이 색. `var(--color-surface)`의 라이트 테마 값 — 떨어져 나온 SVG는 변수를 모른다. */
 const PAPER = '#fdfcfa';
 
-/** 글자 요소가 파일 안에서도 같은 얼굴이도록. */
+/** 글자 요소가 파일 안에서도 같은 얼굴이도록 — `index.css`의 `--font-sans`와 같은 줄. */
 const FONT_STACK =
-  "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
+  "'Wanted Sans', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
+
+/**
+ * 화면의 글꼴을 파일 안에 넣을 CSS 한 줄 (M57).
+ *
+ * 떨어져 나온 SVG는 페이지의 웹폰트를 보지 못한다. 넣지 않으면 파일의 글자만 기기
+ * 글꼴이 되어 폭이 달라지고, 화살표 끝에 맞춰 쓴 글자가 파일에서는 밀려 있다.
+ * 가져오지 못하면 기기 글꼴로 만든다 — 그림을 못 만드는 것보다 낫다.
+ */
+async function fontFaceCss(): Promise<string> {
+  try {
+    const bytes = await (await fetch(fontUrl)).arrayBuffer();
+    return `@font-face{font-family:'Wanted Sans';font-weight:400 700;src:url(${bufferToDataUrl(bytes, 'font/woff2')}) format('woff2')}`;
+  } catch {
+    return '';
+  }
+}
 
 /** `ArrayBuffer` → `data:` URI. 큰 파일에서도 스택을 넘지 않게 조각내 돈다. */
 export function bufferToDataUrl(buf: ArrayBuffer, mime = 'image/jpeg'): string {
@@ -220,6 +237,13 @@ export async function svgToPngBlob(
   //    「빠뜨리면 파일에 파란 점 여덟 개가 찍힌다」가 됐다. 표식 쪽이 스스로
   //    `data-draw-chrome`을 달게 하면 다음에 무엇이 늘어도 자동으로 빠진다.
   for (const node of clone.querySelectorAll('[data-draw-chrome]')) node.remove();
+
+  // ④ 글꼴 — 글자가 있을 때만. 없으면 300KB를 실을 이유가 없다.
+  if (clone.querySelector('text')) {
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    style.textContent = await fontFaceCss();
+    clone.prepend(style);
+  }
 
   const markup = new XMLSerializer().serializeToString(clone);
   const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;

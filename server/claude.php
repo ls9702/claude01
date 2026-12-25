@@ -28,7 +28,13 @@ const AI_EFFORT = 'low';
 /** 생각과 답을 합친 상한. 화면에는 짧은 답만 나오지만 생각도 여기서 나간다. */
 const AI_MAX_TOKENS = 8000;
 
-/** 한 질문에 허락하는 웹 검색 수. 검색은 토큰과 별도로 돈이 든다. */
+/**
+ * 모델을 한 번 부를 때 허락하는 웹 검색 수. 검색은 토큰과 별도로 돈이 든다.
+ *
+ * 이어 쓰는 동안(아래 {@see AI_MAX_ROUNDS}) 남은 수로 줄여 보내지 않는다. 도구의
+ * 정의가 바뀌면 API가 앞의 생각을 받아 주지 않아 답이 통째로 실패한다. 하루의
+ * 총량은 {@see tb_ai_count}가 지킨다.
+ */
 const AI_MAX_SEARCHES = 5;
 
 /** 한 질문이 모델과 주고받는 횟수의 상한 (검색이 길어져 쉬어 가는 것 + 카드). */
@@ -100,6 +106,17 @@ function tb_ai_count(array $config, string $sessionDir): void
     if ($refusal !== null) {
         tb_stop(429, 'rate_limited', $refusal);
     }
+}
+
+/** 이 요청의 여행 세션. 도메인이 정하지 않는 서버(M46)는 모두가 보고 있는 것을 따른다. */
+function tb_ai_session(array $site, string $dataDir): string
+{
+    if ($site['session'] !== null) {
+        return $site['session'];
+    }
+    $active = json_decode((string) @file_get_contents($dataDir . '/active.json'), true);
+    $id     = is_array($active) && is_string($active['active'] ?? null) ? $active['active'] : '';
+    return preg_match(TB_SESSION_PATTERN, $id) === 1 ? $id : 'default';
 }
 
 /**
@@ -264,6 +281,13 @@ function tb_ai_ask(array $config, array $request, callable $on, callable $alive,
         return $answer;
     } catch (APIStatusException | APIConnectionException $error) {
         throw new TbAiFailed(tb_ai_explain($error), 0, $error);
+    } catch (TbAiFailed $failure) {
+        throw $failure;
+    } catch (Throwable $error) {
+        // SDK가 읽지 못한 답(깨진 JSON, 모르는 모양). 여기서 잡지 않으면 화면은
+        // 아무 말도 듣지 못하고 질문만 남는다.
+        error_log('[ai] ' . get_class($error) . ' ' . $error->getFile() . ':' . $error->getLine());
+        throw new TbAiFailed('AI의 답을 읽지 못했어요. 다시 물어봐 주세요.', 0, $error);
     }
 }
 

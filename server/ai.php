@@ -55,7 +55,7 @@ $body = (string) file_get_contents('php://input', false, null, 0, MAX_BODY_BYTES
 if (strlen($body) > MAX_BODY_BYTES) {
     tb_stop(413, 'payload_too_large');
 }
-$input = json_decode($body, true);
+$input = tb_json($body, true);
 if (!is_array($input) || !in_array($input['kind'] ?? null, KINDS, true)) {
     tb_stop(400, 'bad_request', 'kind는 suggest/ask 중 하나예요.');
 }
@@ -67,8 +67,9 @@ $system    = is_string($input['system'] ?? null) ? trim($input['system']) : '';
 $grounding = ($input['grounding'] ?? null) === true;
 $schema    = !$grounding && is_array($input['schema'] ?? null) ? $input['schema'] : null;
 
-tb_ai_count($config, $dataDir . '/sessions/' . ($site['session'] ?? 'default'));
+// 자리를 먼저 잡는다. 자리가 없어 돌려보낸 질문까지 하루치에서 빼지 않게.
 $slot = tb_ai_slot($dataDir);
+tb_ai_count($config, $dataDir . '/sessions/' . tb_ai_session($site, $dataDir));
 
 $request = ['messages' => [['role' => 'user', 'content' => $prompt]]];
 if ($system !== '') {

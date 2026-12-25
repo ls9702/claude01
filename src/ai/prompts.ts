@@ -18,6 +18,7 @@
  *    it ours first only teaches it to agree.
  */
 
+import { clip } from '../utils/clip';
 import type { GeoPoint, Id, Workspace } from '../types/models';
 import { dayTitle } from '../timeline/dayLabel';
 import { windowedDayEntries } from '../timeline/dayWindow';
@@ -49,7 +50,7 @@ export function truncate(text: string, max: number = MAX_PROMPT_CHARS): string {
   const value = text.trim();
   if (max <= 0) return '';
   if (value.length <= max) return value;
-  return `${value.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+  return `${clip(value, Math.max(0, max - 1)).trimEnd()}…`;
 }
 
 /** Joins non-empty lines and applies the global cap. */

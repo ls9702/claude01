@@ -120,6 +120,18 @@ function busy_lock(string $dir)
     return null;
 }
 
+/** 쓰는 중이면 멈추라는 표지를 남긴다. 아무도 쓰지 않으면 치울 사람이 없으니 거둔다. */
+function ask_to_stop(string $dir, string $id): void
+{
+    $flag = $dir . '/' . $id . '.stop';
+    @touch($flag);
+    $idle = busy_lock($dir);
+    if ($idle !== null) {
+        @unlink($flag);
+        fclose($idle);
+    }
+}
+
 /* ------------------------------------------------------------------ *
  * 누구의, 어느 대화
  * ------------------------------------------------------------------ */
@@ -133,14 +145,7 @@ if (!is_string($id) || ($id !== '' && preg_match(CHAT_ID_PATTERN, $id) !== 1)) {
     tb_stop(400, 'bad_request', 'id가 올바르지 않아요.');
 }
 
-$session = $site['session'];
-if ($session === null) {
-    // 도메인이 정하지 않는 서버(M46)에서는 모두가 보고 있는 세션을 따른다.
-    $active  = json_decode((string) @file_get_contents($dataDir . '/active.json'), true);
-    $session = is_array($active) && is_string($active['active'] ?? null)
-        && preg_match(TB_SESSION_PATTERN, $active['active']) === 1 ? $active['active'] : 'default';
-}
-$sessionDir = $dataDir . '/sessions/' . $session;
+$sessionDir = $dataDir . '/sessions/' . tb_ai_session($site, $dataDir);
 $dir        = $sessionDir . '/chats/' . $profile;
 $file       = $dir . '/' . $id . '.json';
 $method     = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -179,7 +184,7 @@ if ($method === 'DELETE') {
     }
     if (is_file($file)) {
         // 쓰는 중이었다면 그 답도 여기서 그만둔다.
-        @touch($dir . '/' . $id . '.stop');
+        ask_to_stop($dir, $id);
         @unlink($file);
     }
     reply(['ok' => true]);
@@ -192,7 +197,7 @@ if ($method !== 'POST') {
 
 if (isset($_GET['stop'])) {
     if ($id !== '' && is_file($file)) {
-        @touch($dir . '/' . $id . '.stop');
+        ask_to_stop($dir, $id);
     }
     reply(['ok' => true]);
 }
@@ -209,7 +214,7 @@ $body = (string) file_get_contents('php://input', false, null, 0, MAX_BODY_BYTES
 if (strlen($body) > MAX_BODY_BYTES) {
     tb_stop(413, 'payload_too_large', '질문이 너무 길어요.');
 }
-$input    = json_decode($body, true);
+$input    = tb_json($body, true);
 $question = is_array($input) && is_string($input['text'] ?? null) ? trim($input['text']) : '';
 $context  = is_array($input) && is_string($input['context'] ?? null) ? $input['context'] : '';
 if ($question === '') {
@@ -247,8 +252,9 @@ if ($created) {
     }
 }
 
-tb_ai_count($config, $sessionDir);
+// 자리를 먼저 잡는다. 자리가 없어 돌려보낸 질문까지 하루치에서 빼지 않게.
 $slot = tb_ai_slot($dataDir);
+tb_ai_count($config, $sessionDir);
 
 $stopFile = $dir . '/' . $id . '.stop';
 @unlink($stopFile);
@@ -316,7 +322,11 @@ function clean_cards($raw): array
 
 $turn = [['type' => 'text', 'text' => $question]];
 if (trim($context) !== '') {
-    $safe = str_ireplace(['<trip>', '</trip>'], '', $context);
+    // 걷어낸 자리가 새 꼬리표가 되지 않을 때까지(`</tr</trip>ip>`).
+    do {
+        $safe    = $context;
+        $context = (string) preg_replace('/<\s*\/?\s*trip\s*>/iu', '', $safe);
+    } while ($context !== $safe);
     array_unshift($turn, ['type' => 'text', 'text' => "<trip>\n{$safe}\n</trip>"]);
 }
 $request = [

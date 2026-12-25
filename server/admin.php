@@ -55,10 +55,10 @@ require_once __DIR__ . '/site.php';
 const MAX_BODY_BYTES = 64 * 1024;
 
 /** Session ids that may become a path segment — same rule as data.php. */
-const SESSION_ID_PATTERN = '/^[a-z0-9][a-z0-9-]{0,31}$/';
+const SESSION_ID_PATTERN = '/^[a-z0-9][a-z0-9-]{0,31}$/D';
 
 /** Archive subfolder names. Same shape, and for exactly the same reason. */
-const FOLDER_PATTERN = '/^[a-z0-9][a-z0-9-]{0,63}$/';
+const FOLDER_PATTERN = '/^[a-z0-9][a-z0-9-]{0,63}$/D';
 
 /** The session a pre-M46 install becomes, and the fallback whenever none is set. */
 const DEFAULT_SESSION = 'default';
@@ -386,7 +386,7 @@ if ($body === false || strlen($body) > MAX_BODY_BYTES) {
     fail(400, 'bad_request', '본문을 읽을 수 없어요.');
 }
 
-$request = json_decode($body, true);
+$request = tb_json($body, true);
 if (!is_array($request)) {
     fail(400, 'bad_request', 'JSON 본문이 필요해요.');
 }

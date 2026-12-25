@@ -21,7 +21,7 @@
 declare(strict_types=1);
 
 /** 도메인이 가리킬 수 있는 세션 이름 — 다른 파일의 `SESSION_ID_PATTERN`과 같다. */
-const TB_SESSION_PATTERN = '/^[a-z0-9][a-z0-9-]{0,31}$/';
+const TB_SESSION_PATTERN = '/^[a-z0-9][a-z0-9-]{0,31}$/D';
 
 /** 이보다 짧은 접속 코드는 받지 않는다. 공개 주소에서 짧은 코드는 코드가 아니다. */
 const TB_MIN_CODE_LEN = 12;
@@ -50,6 +50,28 @@ function tb_stop(int $status, string $code, string $detail = ''): void
     }
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
+}
+
+/**
+ * 앱이 보낸 JSON을 읽는다.
+ *
+ * 글을 글자 수로 자르다 이모지가 반쪽(`"\ud83d"`)만 남는 일이 있다. PHP는 그 한
+ * 글자 때문에 본문 전체를 거절하고, 그 폰은 다시는 저장하지 못한다. 반쪽만 `U+FFFD`로
+ * 바꿔 읽는다.
+ */
+function tb_json(string $body, bool $assoc)
+{
+    $value = json_decode($body, $assoc);
+    if (json_last_error() !== JSON_ERROR_UTF16) {
+        return $value;
+    }
+    $pair = 'u[dD][89abAB][0-9a-fA-F]{2}\\\\u[dD][c-fC-F][0-9a-fA-F]{2}';
+    $half = 'u[dD][89a-fA-F][0-9a-fA-F]{2}';
+    return json_decode((string) preg_replace_callback(
+        "/\\\\(?:{$pair}|({$half})|.)/s",
+        static fn (array $found): string => isset($found[1]) ? '\ufffd' : $found[0],
+        $body,
+    ), $assoc);
 }
 
 /**

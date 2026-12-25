@@ -33,6 +33,21 @@ describe('readEvents', () => {
   it('끝맺지 못한 덩이는 이벤트가 아니다', async () => {
     expect(await collect('data: {"type":"te', 4)).toEqual([]);
   });
+
+  it('중간의 누군가 줄바꿈을 CRLF로 바꿔도 읽는다', async () => {
+    expect(await collect(source.replace(/\n/g, '\r\n'), 3)).toHaveLength(2);
+  });
+
+  it('오래 조용하면 끊긴 줄로 본다', async () => {
+    const silent = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(new TextEncoder().encode(source)),
+    });
+    const seen: unknown[] = [];
+    await expect(async () => {
+      for await (const event of readEvents(silent, 30)) seen.push(event);
+    }).rejects.toMatchObject({ kind: 'network' });
+    expect(seen).toHaveLength(2);
+  });
 });
 
 describe('parseChatEvent', () => {

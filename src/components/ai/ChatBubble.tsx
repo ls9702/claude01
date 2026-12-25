@@ -108,7 +108,7 @@ function ProposedCards({ cards, tripId }: { cards: AiSuggestion[]; tripId: Id | 
         })}
       </ul>
       {trip ? null : (
-        <p className="text-micro font-normal text-ink-faint">
+        <p className="text-micro font-normal text-ink-muted">
           여행을 먼저 고르면 보드에 담을 수 있어요.
         </p>
       )}
@@ -148,12 +148,12 @@ export default function ChatBubble({
     <li data-testid="ai-chat-message" data-role="assistant" className="space-y-3">
       {message.text ? <ChatText text={message.text} /> : null}
       {message.stopped ? (
-        <p className="text-micro font-normal text-ink-faint">여기서 멈췄어요.</p>
+        <p className="text-micro font-normal text-ink-muted">여기서 멈췄어요.</p>
       ) : null}
       {message.cards.length > 0 ? <ProposedCards cards={message.cards} tripId={tripId} /> : null}
       {message.citations.length > 0 ? (
         <div>
-          <p className="text-micro text-ink-faint">출처</p>
+          <p className="text-micro text-ink-muted">출처</p>
           <ul className="mt-1 space-y-1">
             {message.citations.map((citation) => (
               <li key={citation.uri}>

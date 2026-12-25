@@ -67,10 +67,10 @@ require_once __DIR__ . '/site.php';
 const MAX_BODY_BYTES = 600 * 1024;
 
 /** Ids are client-minted nanoids. Anything outside this set never sees the disk. */
-const ID_PATTERN = '/^[A-Za-z0-9_-]{6,64}$/';
+const ID_PATTERN = '/^[A-Za-z0-9_-]{6,64}$/D';
 
 /** Session ids that may become a path segment (M46) — same rule as data.php. */
-const SESSION_ID_PATTERN = '/^[a-z0-9][a-z0-9-]{0,31}$/';
+const SESSION_ID_PATTERN = '/^[a-z0-9][a-z0-9-]{0,31}$/D';
 
 /** The session a pre-M46 install becomes, and the fallback whenever none is set. */
 const DEFAULT_SESSION = 'default';

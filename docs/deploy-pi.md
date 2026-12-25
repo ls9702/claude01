@@ -46,7 +46,7 @@ sudo install -o root -g 33 -m 640 deploy/pi/bootstrap-config.sample.json /srv/tr
 'ADMIN_TOKEN' => '…',
 ```
 
-코드는 `openssl rand -base64 18`로 하나씩 만든다. 일행이 다른 여행은 코드도 다르게 한다. 예전 서버에서 쓰던 코드와 키는 다시 쓰지 않는다.
+코드는 `openssl rand -base64 18`로 하나씩 만든다. 일행이 다른 여행은 코드도 다르게 한다. 전부 새로 만들고, 다른 곳에서 쓰던 것을 가져오지 않는다.
 
 구글 지도 키는 `bootstrap-config.json`의 `googleMapsKey`에 넣고, Google Cloud Console에서 그 키의 웹사이트 제한을 새 도메인으로 바꾼다. 이 키는 브라우저가 직접 쓰므로 숨길 수 없다. 제한이 곧 보호다.
 
@@ -66,7 +66,8 @@ sudo docker compose -f deploy/pi/compose.yaml up -d --build
 curl -sI http://127.0.0.1:8080/ | head -1                                              # 200
 curl -s -H 'Host: osaka.example.com' http://127.0.0.1:8080/api/data.php                # unauthorized 가 정상
 curl -s -H 'Host: nobody.example.com' http://127.0.0.1:8080/api/data.php               # unknown_site 가 정상
-sudo docker compose -f deploy/pi/compose.yaml exec web curl -m 3 http://192.168.0.1/   # 막혀서 시간 초과가 정상
+sudo docker compose -f deploy/pi/compose.yaml exec web curl -m 3 "http://$(ip route | awk '/^default/ {print $3; exit}')/"   # 공유기: 막혀서 시간 초과가 정상
+sudo docker compose -f deploy/pi/compose.yaml exec web curl -m 5 -sI https://api.anthropic.com | head -1   # 바깥: 응답이 와야 정상
 ```
 
 ## 4. 터널 연결
@@ -110,7 +111,15 @@ rsync -av --rsync-path='sudo rsync' pi:/srv/trip-board/backups/ ./trip-board/bac
 rsync -av --rsync-path='sudo rsync' pi:/srv/trip-board/archive/ ./trip-board/archive/
 ```
 
-되돌리기: 컨테이너를 내리고(`docker compose … down`), `data/`를 다른 이름으로 옮긴 뒤 `sudo tar -xzf 백업파일 -C /srv/trip-board`, 다시 올린다.
+되돌리기는 tar로 직접 풀지 말고 이 도구로 한다. 지금 데이터는 지우지 않고 옆으로 옮겨 두고, 폰들이 되돌린 것을 새 버전으로 알아보게 번호를 올린다.
+
+```bash
+sudo docker compose -f deploy/pi/compose.yaml down
+sudo python3 -I deploy/pi/restore.py /srv/trip-board/backups/trip-board-YYYYMMDD.tar.gz
+sudo docker compose -f deploy/pi/compose.yaml up -d
+```
+
+`config/`는 백업에 들어 있지 않다. 접속 코드와 키가 있기 때문이다. SD카드가 망가졌을 때 코드를 새로 만들지 않으려면 `config.php`와 `bootstrap-config.json`의 내용을 비밀번호 관리자에 따로 적어 둔다.
 
 ## 8. 새 버전 올리기
 

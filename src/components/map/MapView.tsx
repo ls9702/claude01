@@ -1276,6 +1276,8 @@ export default function MapView() {
                 // 일차별 지도 분리: while one day is on screen, the places that
                 // belong to the other days step back rather than disappear.
                 selection.kind === 'day' && routeCardIds.size > 0 && !routeCardIds.has(card.id),
+                'map-marker',
+                card.title,
               )}
             >
               <Popup>
@@ -1384,7 +1386,7 @@ export default function MapView() {
                 <Marker
                   key={`usergourmet:${spot.cardId}`}
                   position={[spot.lat, spot.lng]}
-                  icon={userGourmetIcon(spot.emoji, spot.cardId, spot.genre ?? 'none')}
+                  icon={userGourmetIcon(spot.emoji, spot.cardId, spot.genre ?? 'none', spot.title)}
                   // 카드 핀(0)보다 위, 「내 위치」(900)보다 아래.
                   zIndexOffset={500}
                   eventHandlers={{ click: () => userGourmet.open(spot.cardId) }}

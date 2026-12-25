@@ -1,3 +1,4 @@
+import { clip } from '../utils/clip';
 /**
  * 배치 메모의 「비었는가」와 호버 미리보기 — M39.
  *
@@ -28,7 +29,7 @@ export function noteHint(note?: string): string {
 
   const kept = lines
     .slice(0, HINT_LINES)
-    .map((line) => (line.length > HINT_LINE_MAX ? `${line.slice(0, HINT_LINE_MAX)}…` : line));
+    .map((line) => (line.length > HINT_LINE_MAX ? `${clip(line, HINT_LINE_MAX)}…` : line));
   // 잘라 낸 줄이 남아 있으면 그 사실을 말한다 — 툴팁이 메모 전부인 척하지 않는다.
   if (lines.length > HINT_LINES) kept.push('…');
   return kept.join('\n');

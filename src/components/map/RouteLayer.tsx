@@ -99,7 +99,8 @@ function legIcon(
   fromCardId: Id,
   toCardId: Id,
   color: string,
-  ride?: { icon: string; color: string },
+  ride: { icon: string; color: string } | undefined,
+  label: string,
 ): DivIcon {
   const arrow = [
     `<svg width="${ARROW_PX}" height="${ARROW_PX}" viewBox="0 0 24 24" aria-hidden="true"`,
@@ -128,7 +129,7 @@ function legIcon(
     `justify-content:center;gap:2px;">`,
     pill,
     arrow,
-    '</div>',
+    `<span class="sr-only">${escapeHtml(label)}</span></div>`,
   ].join('');
 
   return divIcon({
@@ -199,6 +200,7 @@ export default function RouteLayer({ drawings, cards, columns }: RouteLayerProps
                     leg.to.cardId,
                     color,
                     rideColumn,
+                    `${cards[leg.from.cardId]?.title ?? ''}에서 ${cards[leg.to.cardId]?.title ?? ''}까지`,
                   )}
                   zIndexOffset={500}
                 >

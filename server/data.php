@@ -81,7 +81,7 @@ const DAILY_KEEP = 30;
  * The admin endpoint validates with the same expression before it creates a
  * directory, and every reader validates again before it trusts what is on disk.
  */
-const SESSION_ID_PATTERN = '/^[a-z0-9][a-z0-9-]{0,31}$/';
+const SESSION_ID_PATTERN = '/^[a-z0-9][a-z0-9-]{0,31}$/D';
 
 /** The session a pre-M46 install becomes, and the fallback whenever none is set. */
 const DEFAULT_SESSION = 'default';
@@ -435,7 +435,7 @@ if (strlen($body) > MAX_BODY_BYTES) {
 
 // Objects, not associative arrays — see read_envelope() for why `{}` vs `[]`
 // matters enough to be worth a comment in two places.
-$request = json_decode($body);
+$request = tb_json($body, false);
 if (!is_object($request) || !property_exists($request, 'baseVersion') || !isset($request->data)) {
     fail(400, 'bad_request', 'baseVersion과 data가 필요해요.');
 }

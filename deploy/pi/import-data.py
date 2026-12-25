@@ -30,7 +30,7 @@ MAX_PHOTO = 600 * 1024  # image.php의 상한
 
 
 def shown(text):
-    """터미널에 찍어도 되는 글자만. 옛 서버의 파일 이름과 제목은 믿을 수 없다."""
+    """터미널에 찍어도 되는 글자만. 사람이 지은 파일 이름과 제목에는 무엇이든 들어 있을 수 있다."""
     return "".join(c if c.isprintable() else "\ufffd" for c in str(text))
 
 
@@ -90,10 +90,10 @@ def photo(path):
     size = path.stat().st_size
     if size > MAX_PHOTO:
         raise ValueError("사진 상한(600KB)보다 큽니다")
-    raw = path.read_bytes()
-    if not raw.startswith(b"\xff\xd8\xff"):
-        raise ValueError("JPEG이 아닙니다")
-    return raw
+    with path.open("rb") as file:
+        if file.read(3) != b"\xff\xd8\xff":
+            raise ValueError("JPEG이 아닙니다")
+    return path  # 수천 장을 한꺼번에 들고 있지 않는다
 
 
 def reader_for(rel):
@@ -111,7 +111,7 @@ def reader_for(rel):
 
 
 def scan(folder):
-    """(옮길 것 {상대경로: bytes}, 건너뛴 것 [(상대경로, 이유)])"""
+    """(옮길 것 {상대경로: 내용 또는 옛 파일}, 건너뛴 것 [(상대경로, 이유)])"""
     keep, skipped = {}, []
     for root, dirs, files in os.walk(folder, followlinks=False):
         base = Path(root)
@@ -133,7 +133,7 @@ def scan(folder):
                 continue
             try:
                 value = reader(path)
-                if not isinstance(value, bytes):
+                if not isinstance(value, Path):
                     value = json.dumps(value, ensure_ascii=False, allow_nan=False,
                                        separators=(",", ":")).encode()
             except Exception as err:  # 파일 하나가 무엇으로 망가졌든 나머지는 옮긴다
@@ -212,7 +212,8 @@ def main():
         if not path.parent.exists():
             made.append(path.parent)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(keep[rel])
+        value = keep[rel]
+        path.write_bytes(value.read_bytes() if isinstance(value, Path) else value)
         path.chmod(0o640)
         if os.geteuid() == 0:
             os.chown(path, owner.st_uid, owner.st_gid)

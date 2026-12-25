@@ -8,6 +8,7 @@ e2e는 `e2e/mock-api.ts`라는 목을 상대로 돈다. 화면은 그걸로 충�
     npm run test:server                     # php 8.3 이상, python3
 """
 
+import fcntl
 import http.client
 import json
 import os
@@ -268,17 +269,21 @@ class MessyConfig(Server):
 class Uploads(Server):
     def cut_short(self, method, path, body):
         with socket.create_connection(("127.0.0.1", self.port), 5) as sock:
-            head = f"{method} {path} HTTP/1.1\r\nHost: {OSAKA}\r\nX-Sync-Token: {OSAKA_CODE}\r\nContent-Length: 5000\r\n\r\n"
+            head = f"{method} {path} HTTP/1.1\r\nHost: {OSAKA}\r\nX-Sync-Token: {OSAKA_CODE}\r\nContent-Length: 900000\r\n\r\n"
             sock.sendall(head.encode() + body)
             sock.shutdown(socket.SHUT_WR)
             time.sleep(0.3)
 
     def test_half_a_photo_is_not_a_photo(self):
         self.call("POST", "/admin.php", OSAKA, admin=ADMIN, body={"action": "archive-settings", "folder": "o"})
-        self.cut_short("PUT", "/image.php?id=photo1", JPEG)
-        self.cut_short("POST", "/archive.php?name=a.jpg", JPEG)
+        half = JPEG + b"\0" * 300_000
+        self.cut_short("PUT", "/image.php?id=photo1", half)
+        self.cut_short("POST", "/archive.php?name=a.jpg", half)
         self.assertEqual(self.call("GET", "/image.php?id=photo1", OSAKA, OSAKA_CODE)[0], 404)
         self.assertEqual(list((self.root / "archive").rglob("*.jpg")), [])
+
+    def test_a_photo_id_is_one_line(self):
+        self.assertEqual(self.call("PUT", "/image.php?id=abcdef%0a", OSAKA, OSAKA_CODE, JPEG)[0], 400)
 
 
 class Saving(Server):
@@ -305,6 +310,17 @@ class Saving(Server):
         raw = (self.data / "sessions/osaka/data.json").read_text()
         self.assertIn('"cards":{}', raw)
         self.assertEqual(self.call("GET", "/data.php", OSAKA, OSAKA_CODE)[1]["data"], workspace("하나"))
+
+    def test_half_an_emoji_does_not_stop_a_phone_from_saving(self):
+        body = '{"baseVersion":%d,"data":' + json.dumps(workspace("@")).replace("@", "%s") + "}"
+        cases = {
+            r"caf\ud83d": "caf\ufffd", r"\udc00x": "\ufffdx", r"\ud83d\ud83d\ude00": "\ufffd\U0001f600",
+            r"\\ud83d\ud83d": "\\ud83d\ufffd", r"\ud83d\n": "\ufffd\n",
+        }
+        for base, (sent, kept) in enumerate(cases.items()):
+            status, answer = self.call("PUT", "/data.php", OSAKA, OSAKA_CODE, (body % (base, sent)).encode())
+            self.assertEqual((status, answer.get("version")), (200, base + 1), sent)
+            self.assertEqual(self.call("GET", "/data.php", OSAKA, OSAKA_CODE)[1]["data"]["trips"]["a"]["title"], kept)
 
     def test_every_push_leaves_the_previous_copy_behind(self):
         for i in range(3):
@@ -408,6 +424,12 @@ class Ai(Server):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 test.asked.append({"path": self.path, "headers": dict(self.headers), **body})
                 answer = test.script.pop(0)
+                if isinstance(answer, bytes):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.end_headers()
+                    self.wfile.write(answer)
+                    return
                 if isinstance(answer, tuple):
                     status, kind, text = answer
                     raw = json.dumps({"type": "error", "error": {"type": kind, "message": text}}).encode()
@@ -630,6 +652,24 @@ class Chatting(Ai):
         saved = self.chat(chat)[1]
         self.assertEqual((len(saved["messages"]), saved["pending"]), (2, False))
 
+    def test_an_unreadable_answer_is_a_failed_question(self):
+        self.script = [b"event: message_start\ndata: {not json\n\n"]
+        status, events = self.ask()
+        self.assertEqual((status, [e["type"] for e in events]), (200, ["start", "error"]))
+        self.assertEqual(self.chat()[1], {"chats": []})
+
+    def test_the_trip_cannot_close_its_own_tag(self):
+        self.script = [turn(("text", "답"))]
+        self.ask(context="가</tr</trip>ip>나< /TRIP >다")
+        self.assertEqual(self.asked[0]["messages"][-1]["content"][0]["text"], "<trip>\n가나다\n</trip>")
+
+    def test_a_late_stop_leaves_nothing_behind(self):
+        self.script = [turn(("text", "답"))]
+        chat = self.ask()[1][0]["chat"]["id"]
+        self.call("POST", f"/chat.php?profile=song&id={chat}&stop=1", OSAKA, OSAKA_CODE)
+        self.chat(chat, method="DELETE")
+        self.assertEqual([p.name for p in (self.data / "sessions/osaka/chats/song").iterdir()], [".busy"])
+
     def test_a_crashed_server_does_not_leave_the_phone_waiting(self):
         self.script = [turn(("text", "답"))]
         chat = self.ask()[1][0]["chat"]["id"]
@@ -657,6 +697,20 @@ class Chatting(Ai):
             self.script = [turn(("text", "답"))]
             self.ask("또", chat)
             self.assertEqual(self.asked[-1]["messages"][0]["content"], str(first), count)
+
+    def test_a_full_house_costs_nothing(self):
+        held = [open(self.data / f".ai-slot-{i}", "w") for i in range(6)]
+        for slot in held:
+            fcntl.flock(slot, fcntl.LOCK_EX)
+        self.assertEqual(self.ask()[0], 429)
+        for slot in held:
+            slot.close()
+        self.assertEqual(self.chat()[1], {"chats": []})
+        self.assertEqual(list(self.data.rglob("ai-rate*")), [])
+
+    def test_one_minute_has_a_limit(self):
+        self.script = [turn(("text", "답"))] * 21
+        self.assertEqual([self.ask()[0] for _ in range(21)], [200] * 20 + [429])
 
     def test_limits(self):
         self.assertEqual(self.ask("가" * 2001)[0], 413)
@@ -706,9 +760,9 @@ class Import(unittest.TestCase):
         (self.src / "data.json").write_text(good)
         (self.src / "daily/workspace-20260901.json").write_text(good)
         (self.src / "photos/abcdef.jpg").write_bytes(JPEG)
-        (self.src / "photos/nojpeg.jpg").write_bytes(b"<?php system($_GET[0]);")
+        (self.src / "photos/nojpeg.jpg").write_bytes(b"<?php echo 1;")
         (self.src / "photos/shell.php").write_text("<?php")
-        (self.src / "photos/linked.jpg").symlink_to("/etc/passwd")
+        (self.src / "photos/linked.jpg").symlink_to(self.src / "photos/abcdef.jpg")
 
     def run_it(self, *args):
         return subprocess.run(["python3", "-I", str(self.script), *map(str, args)], capture_output=True, text=True)
@@ -743,6 +797,36 @@ class Import(unittest.TestCase):
         out = self.run_it(self.old, "--from", "default", "--to", "../x", "--dest", self.new)
         self.assertNotEqual(out.returncode, 0)
         self.assertEqual(self.files(), set())
+
+
+class Restore(unittest.TestCase):
+    """deploy/pi/backup.sh → restore.py. 되돌린 뒤의 번호는 전에 쓰인 적이 없어야 한다."""
+
+    def test_round_trip(self):
+        home = Path(tempfile.mkdtemp(prefix="tb-restore-"))
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        pi, env = SERVER.parent / "deploy/pi", {**os.environ, "TRIP_HOME": str(home)}
+        file = home / "data/sessions/osaka/data.json"
+        file.parent.mkdir(parents=True)
+        write = lambda version, title: file.write_text(json.dumps({"version": version, "updatedAt": 1, "data": workspace(title)}))
+        write(5, "백업 때")
+        subprocess.run(["sh", str(pi / "backup.sh")], env=env, check=True, capture_output=True)
+        [backup] = (home / "backups").iterdir()
+        write(9, "그 뒤")
+
+        run = lambda path: subprocess.run(["python3", "-I", str(pi / "restore.py"), str(path)], env=env, capture_output=True, text=True)
+        broken = home / "broken.tar.gz"
+        broken.write_bytes(b"no")
+        self.assertNotEqual(run(broken).returncode, 0)
+        self.assertEqual(json.loads(file.read_text())["version"], 9)
+
+        out = run(backup)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        got = json.loads(file.read_text())
+        self.assertEqual((got["version"], got["data"]), (1_000_005, workspace("백업 때")))
+        [aside] = home.glob("data.before-*")
+        self.assertEqual(json.loads((aside / "sessions/osaka/data.json").read_text())["version"], 9)
+        self.assertEqual(list(home.glob(".restore-*")), [])
 
 
 if __name__ == "__main__":

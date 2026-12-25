@@ -67,7 +67,7 @@ const MAX_BODY_BYTES = 64 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp'];
 
 /** Archive subfolder names — same whitelist shape as a session id. */
-const FOLDER_PATTERN = '/^[a-z0-9][a-z0-9-]{0,63}$/';
+const FOLDER_PATTERN = '/^[a-z0-9][a-z0-9-]{0,63}$/D';
 
 /** Longest stored filename, extension included. */
 const MAX_NAME_LEN = 120;

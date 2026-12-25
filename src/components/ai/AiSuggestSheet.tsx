@@ -171,7 +171,7 @@ export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClos
         ) : null}
 
         {busy ? (
-          <p data-testid="ai-suggest-busy" className="text-label text-ink-faint">
+          <p data-testid="ai-suggest-busy" className="text-label text-ink-muted">
             AI가 아이디어를 고르고 있어요…
           </p>
         ) : null}
@@ -194,7 +194,7 @@ export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClos
           </ul>
         ) : null}
 
-        <p className="text-micro font-normal text-ink-faint">
+        <p className="text-micro font-normal text-ink-muted">
           AI 제안은 참고용이에요. 영업시간과 가격은 직접 확인해 주세요.
         </p>
       </div>

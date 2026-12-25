@@ -5,6 +5,7 @@
  * 이건 데이터가 아니라 **문구**고, 혼자 시험될 수 있어야 한다.
  */
 
+import { clip } from '../utils/clip';
 import type { DrawPage, Id, Workspace } from '../types/models';
 import { copySheetName } from '../utils/sheetName';
 
@@ -27,7 +28,7 @@ export const DRAW_TITLE_MAX = 60;
  * 부르는 쪽이 원래 이름(또는 기본 이름)을 그대로 지킨다.
  */
 export const clampPageTitle = (title: string | undefined): string =>
-  (title ?? '').trim().slice(0, DRAW_TITLE_MAX);
+  clip((title ?? '').trim(), DRAW_TITLE_MAX);
 
 /** 기본 제목의 꼬리: `페이지 3`. */
 const NUMBERED = /^페이지\s+(\d+)$/;

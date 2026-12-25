@@ -78,6 +78,8 @@ export function cardPinIcon(
    * 그 카드 하나를 보여 주는 그림이라, 같은 이름으로 세어지면 곤란하다.
    */
   testId = 'map-marker',
+  /** 화면을 읽어 주는 사람에게 들리는 이름. 그림만으로는 「버튼」이라고만 읽힌다. */
+  label = '',
 ): DivIcon {
   const hex = colorHex(color);
   const html = [
@@ -86,6 +88,7 @@ export function cardPinIcon(
     ` data-dimmed="${dimmed ? 'true' : 'false'}"`,
     ` style="${signPinCss(hex, dimmed)}">`,
     signPinInner(hex, icon),
+    label === '' ? '' : `<span class="sr-only">${escapeHtml(label)}</span>`,
     '</div>',
   ].join('');
 
@@ -116,7 +119,7 @@ const USER_GOURMET_RING_HEX = '#047857';
 /** 이름표에 적히는 말 — 구글 쪽과 같은 두 글자. */
 export const USER_GOURMET_PIN_LABEL = '내 맛집';
 
-export function userGourmetIcon(emoji: string, cardId: Id, genre: string): DivIcon {
+export function userGourmetIcon(emoji: string, cardId: Id, genre: string, label = ''): DivIcon {
   const html = [
     `<div data-testid="usergourmet-pin" data-card-id="${escapeHtml(cardId)}"`,
     ` data-genre="${escapeHtml(genre)}"`,
@@ -133,7 +136,7 @@ export function userGourmetIcon(emoji: string, cardId: Id, genre: string): DivIc
     `background:#fff;color:${USER_GOURMET_RING_HEX};font-size:10px;line-height:15px;`,
     'font-weight:700;letter-spacing:-0.01em;box-shadow:0 1px 3px rgba(28,25,23,0.4);">',
     escapeHtml(USER_GOURMET_PIN_LABEL),
-    '</span></div>',
+    `</span><span class="sr-only">${escapeHtml(label)}</span></div>`,
   ].join('');
 
   return divIcon({

@@ -285,6 +285,36 @@ test('연결이 끊겨도 서버가 마저 쓴 답을 받는다', async ({ page 
   expect(api.chatCalls()).toHaveLength(1);
 });
 
+test('전파가 한동안 없어도 기다렸다가 답을 받는다', async ({ page, context }) => {
+  await openChat(page);
+  api.holdChat(true);
+  await ask(page, '비 오는 날 어디 가요?');
+  await expect(page.getByTestId('ai-chat-live')).toContainText('비 오는');
+  await context.setOffline(true);
+  await expect(page.getByTestId('ai-chat-live')).toHaveCount(0);
+  api.releaseChat();
+  // 한 번 되묻고 실패할 만큼(3초) 끊겨 있다.
+  await page.waitForTimeout(3500);
+  await expect(page.getByTestId('ai-chat-status')).toHaveText('답을 쓰고 있어요…');
+  await expect(page.getByTestId('ai-chat-error')).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(answers(page)).toContainText('우메다 스카이빌딩', { timeout: 10_000 });
+});
+
+test('쓰는 중인 대화도 목록에 서고, 그동안 다른 질문은 기다려 달라고 한다', async ({ page }) => {
+  await openChat(page);
+  api.holdChat();
+  await ask(page, '비 오는 날 어디 가요?');
+  await expect(page.getByTestId('ai-chat-live')).toContainText('비 오는');
+  await page.getByTestId('ai-chat-list-toggle').click();
+  await expect(page.getByTestId('ai-chat-row')).toHaveCount(1);
+
+  await page.getByTestId('ai-chat-new').click();
+  await ask(page, '환전은요?');
+  await expect(page.getByTestId('ai-chat-error')).toContainText('앞의 답을 쓰고 있어요');
+  await expect(page.getByTestId('ai-chat-input')).toHaveValue('환전은요?');
+});
+
 test('보내지 못한 말은 입력칸으로 돌아온다', async ({ page }) => {
   await openChat(page);
   api.setChatRefusal('오늘 쓸 수 있는 만큼 다 물어봤어요. 내일 다시 물어봐 주세요.');

@@ -39,8 +39,9 @@ const PENDING_POLL_MS = 3000;
 /** 입력칸이 자라는 한계. */
 const MAX_INPUT_PX = 128;
 
-/** 시트를 닫았다 열어도 쓰던 질문은 남는다. 새로고침까지 버틸 값은 아니다. */
-let draft = '';
+/** 시트를 닫았다 열어도 쓰던 질문은 남는다. 새로고침까지 버틸 값은 아니다.
+    쓴 사람의 것이다 — 프로필을 바꾸면 남의 이름으로 보내질 뻔한 말이 된다. */
+const drafts = new Map<string, string>();
 
 const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : '알 수 없는 오류예요';
@@ -79,7 +80,9 @@ export default function AiChatSheet({
   const [live, setLive] = useState<Live | null>(null);
   const [loading, setLoading] = useState(initialMessage === undefined);
   const [error, setError] = useState<string | null>(null);
-  const [text, setText] = useState(() => (initialMessage === undefined ? draft : ''));
+  const [text, setText] = useState(() =>
+    initialMessage === undefined ? (drafts.get(profileId) ?? '') : '',
+  );
   const [deleting, setDeleting] = useState<ChatSummary | null>(null);
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -90,12 +93,18 @@ export default function AiChatSheet({
   const view = useRef(0);
 
   useEffect(() => {
-    if (initialMessage === undefined) draft = text;
-  }, [initialMessage, text]);
+    if (initialMessage === undefined) drafts.set(profileId, text);
+  }, [initialMessage, profileId, text]);
 
-  /** 대화 하나를 불러와 보인다. 아직 쓰는 중이면 다 될 때까지 되묻는다. */
+  /**
+   * 대화 하나를 불러와 보인다. 아직 쓰는 중이면 다 될 때까지 되묻는다.
+   *
+   * `resuming`은 답을 받다가 끊긴 뒤다. 답은 서버에 있으므로 전파가 돌아올 때까지
+   * 기다린다 — 여기서 포기하면 사람은 답이 없는 줄 알고 같은 말을 또 묻는다.
+   */
   const show = useCallback(
-    async (id: string): Promise<void> => {
+    async (id: string, resuming = false): Promise<void> => {
+      let waiting = resuming;
       stream.current?.abort();
       view.current += 1;
       const mine = view.current;
@@ -106,11 +115,15 @@ export default function AiChatSheet({
       setLive(null);
       try {
         for (;;) {
-          const chat = await loadChat(profileId, id);
+          const chat = await loadChat(profileId, id).catch((err: unknown) => {
+            if (waiting && err instanceof AiError && err.kind === 'network') return null;
+            throw err;
+          });
           if (view.current !== mine) return;
-          setMessages(chat.messages);
+          if (chat) setMessages(chat.messages);
           setLoading(false);
-          if (!chat.pending) break;
+          if (chat && !chat.pending) break;
+          waiting = true;
           setLive({ text: '', searching: null });
           await new Promise((resolve) => setTimeout(resolve, PENDING_POLL_MS));
           if (view.current !== mine) return;
@@ -200,7 +213,7 @@ export default function AiChatSheet({
         if (view.current !== mine) return;
         if (started !== null && err instanceof AiError && err.kind === 'network') {
           // 전파가 끊긴 것이지 답이 끊긴 것이 아니다 — 서버에 남은 것을 이어 본다.
-          void show(started);
+          void show(started, true);
           return;
         }
         // 보내지 못했거나 답을 받지 못한 말은 대화에 남지 않는다(서버도 같다).
@@ -313,6 +326,12 @@ export default function AiChatSheet({
     }
   };
 
+  /** 펼칠 때마다 다시 묻는다 — 지금 쓰이고 있는 대화는 서버의 목록에 먼저 선다. */
+  const toggleList = (): void => {
+    setListOpen(!listOpen);
+    if (!listOpen) listChats(profileId).then(setChats, () => undefined);
+  };
+
   const empty = messages.length === 0 && live === null && !loading;
 
   return (
@@ -365,7 +384,7 @@ export default function AiChatSheet({
             type="button"
             data-testid="ai-chat-list-toggle"
             aria-expanded={listOpen}
-            onClick={() => setListOpen((value) => !value)}
+            onClick={toggleList}
             className={`${SMALL_GHOST} -ml-3`}
           >
             {listOpen ? '대화로 돌아가기' : `${me.label}의 지난 대화`}
@@ -383,7 +402,7 @@ export default function AiChatSheet({
 
         {listOpen ? (
           chats.length === 0 ? (
-            <p className="text-label font-normal text-ink-faint">아직 나눈 대화가 없어요.</p>
+            <p className="text-label font-normal text-ink-muted">아직 나눈 대화가 없어요.</p>
           ) : (
             <ul data-testid="ai-chat-list">
               {chats.map((chat) => (
@@ -399,7 +418,7 @@ export default function AiChatSheet({
                     className="min-w-0 flex-1 py-3 text-left"
                   >
                     <span className="block truncate text-body text-ink">{chat.title}</span>
-                    <span className="mt-0.5 block text-micro font-normal text-ink-faint">
+                    <span className="mt-0.5 block text-micro font-normal text-ink-muted">
                       {formatStamp(chat.updatedAt)}
                     </span>
                   </button>
@@ -421,7 +440,7 @@ export default function AiChatSheet({
             {empty ? (
               <p
                 data-testid="ai-chat-empty"
-                className="text-label font-normal text-ink-faint"
+                className="text-label font-normal text-ink-muted"
               >
                 지금 보는 여행과 일정을 알고 답해요. 영업시간이나 가격처럼 바뀌는 정보는 웹에서
                 찾아 출처를 함께 보여줘요. 메모와 사진은 보내지 않아요.
@@ -440,7 +459,7 @@ export default function AiChatSheet({
             </ol>
 
             {loading || (live !== null && (live.text === '' || live.searching !== null)) ? (
-              <p data-testid="ai-chat-status" className="text-label font-normal text-ink-faint">
+              <p data-testid="ai-chat-status" className="text-label font-normal text-ink-muted">
                 {loading
                   ? '불러오는 중…'
                   : live?.searching

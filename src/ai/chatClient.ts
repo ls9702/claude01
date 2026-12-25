@@ -108,6 +108,22 @@ export function parseChatEvent(raw: unknown): ChatEvent | null {
 }
 
 /**
+ * 이만큼 아무 소식이 없으면 끊긴 줄이다.
+ *
+ * 서버는 할 말이 없어도 10초마다 `: ping`을 보낸다. 지하철에서는 연결이 끊겼다는
+ * 소식조차 오지 않아서, 재지 않으면 「답을 쓰고 있어요…」가 영원히 떠 있다.
+ */
+export const STREAM_IDLE_MS = 35_000;
+
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new AiError('network')), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/**
  * 흘러오는 바이트를 SSE 덩이로 자른다.
  *
  * 네트워크는 덩이의 경계를 지켜 주지 않는다 — 한글 한 글자의 세 바이트가 두
@@ -116,14 +132,15 @@ export function parseChatEvent(raw: unknown): ChatEvent | null {
  */
 export async function* readEvents(
   body: ReadableStream<Uint8Array>,
+  idleMs = STREAM_IDLE_MS,
 ): AsyncGenerator<unknown, void, undefined> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done });
+      const { done, value } = await within(idleMs, reader.read());
+      buffer = (buffer + decoder.decode(value, { stream: !done })).replace(/\r\n/g, '\n');
       let end = buffer.indexOf('\n\n');
       while (end !== -1) {
         const chunk = buffer.slice(0, end);
@@ -229,7 +246,7 @@ export async function sendChat(
   signal: AbortSignal,
 ): Promise<void> {
   const query: Record<string, string> = chatId === null ? { profile } : { profile, id: chatId };
-  const response = await request('POST', query, signal, input);
+  const response = await within(STREAM_IDLE_MS, request('POST', query, signal, input));
   if (!response.body) throw new AiError('parse');
 
   let finished = false;

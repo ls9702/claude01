@@ -597,11 +597,12 @@ export async function startMockApi(
         const pending = chatAnswers.has(chat.id);
         send(res, 200, { ...summary(chat), messages: chat.messages, pending });
       } else {
-        send(res, 200, { chats: [...mine].reverse().map(summary) });
+        send(res, 200, { chats: [...mine].sort((a, b) => b.updatedAt - a.updatedAt).map(summary) });
       }
       return;
     }
     if (req.method === 'DELETE') {
+      if (chat) chatAnswers.get(chat.id)?.(true);
       chats.set(profile, mine.filter((row) => row.id !== id));
       send(res, 200, { ok: true });
       return;
@@ -615,6 +616,10 @@ export async function startMockApi(
     void readBody(req).then((raw) => {
       const input = JSON.parse(raw ?? '{}') as { text: string; context: string };
       chatCalls = [...chatCalls, { profile, ...input }];
+      if (mine.some((row) => chatAnswers.has(row.id))) {
+        send(res, 409, { error: 'busy', detail: '아직 앞의 답을 쓰고 있어요. 끝나면 다시 물어봐 주세요.' });
+        return;
+      }
       if (chatRefusal !== null) {
         send(res, 429, { error: 'daily_limit', detail: chatRefusal });
         return;
