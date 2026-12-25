@@ -60,12 +60,15 @@ export default function Avatar({ id, size = 'sm', className = '', title }: Avata
       style={{
         width: px,
         height: px,
+        // 줄 높이를 지름과 같게 — 9px짜리 줄을 18px 원에 가운데 놓으면 반 픽셀이
+        // 남고, 그 반 픽셀이 글자를 아래로 1px 떨어뜨린다.
+        lineHeight: `${px}px`,
         backgroundColor: colorHex(profile.colorToken),
         // An emoji needs the room the two-letter initials never did, so it is
         // sized against the circle rather than against the type scale.
         fontSize: profile.avatar ? Math.round(px * 0.6) : font,
       }}
-      className={`inline-grid shrink-0 place-items-center rounded-full font-semibold leading-none tracking-tight text-white select-none ${className}`}
+      className={`inline-grid shrink-0 place-items-center rounded-full font-semibold tracking-tight text-white select-none ${className}`}
     >
       {profile.avatar ?? profile.initials}
     </span>

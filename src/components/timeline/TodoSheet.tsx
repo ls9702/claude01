@@ -67,7 +67,7 @@ export default function TodoSheet({ tripId, onClose }: TodoSheetProps) {
             >
               {showGroups ? (
                 <h3 className="flex items-center gap-2 py-2 text-micro font-medium text-ink-muted">
-                  <EmojiIcon emoji={group.column.icon} />
+                  <EmojiIcon emoji={group.column.icon} color={group.column.color} />
                   <span className="min-w-0 truncate" data-testid="todo-group-name">
                     {group.column.name}
                   </span>

@@ -70,7 +70,7 @@ export default function SuggestionRow({
           <div className="mt-2 flex flex-wrap items-center gap-1">
             {column ? (
               <span data-testid="ai-suggestion-column" className={CHIP_NEUTRAL}>
-                <EmojiIcon emoji={column.icon} />
+                <EmojiIcon emoji={column.icon} color={column.color} />
                 {column.name}
               </span>
             ) : null}

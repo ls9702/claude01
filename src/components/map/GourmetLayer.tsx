@@ -65,7 +65,7 @@ import {
 import { pickGourmetColumn } from '../../board/gourmetColumn';
 import type { BoardColumn } from '../../types/models';
 import { matchColumn } from '../ai/SuggestionRow';
-import Icon from '../common/Icon';
+import Icon, { Emoji } from '../common/Icon';
 import {
   BTN_SIZE_SM,
   CHIP_BUTTON,
@@ -501,9 +501,7 @@ export default function GourmetLayer({
           active ? 'border-ink text-ink' : 'border-line text-ink-muted hover:text-ink',
         ].join(' ')}
       >
-        <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>
-          🍜
-        </span>
+        <Icon name="noodles" size={20} filled={active} />
       </button>
 
       {/* 필터 패널은 두 둥근 버튼(「내 위치」·이 토글) **아래**에서 시작한다 —
@@ -530,7 +528,7 @@ export default function GourmetLayer({
             onClick={expandPanel}
             className="inline-flex h-9 max-w-full items-center gap-1 rounded-full bg-surface/97 px-3 text-label text-ink shadow-float transition-colors duration-[140ms] ease-quick hover:bg-surface"
           >
-            <span aria-hidden="true">🍜</span>
+            <Icon name="noodles" size={16} filled />
             <span className="min-w-0 truncate">주변 맛집 {spots.length}곳</span>
             <Icon name="chevron-down" size={16} className="text-ink-faint" />
           </button>
@@ -612,7 +610,7 @@ export default function GourmetLayer({
                   onClick={() => update({ ...filter, genres: toggleGenre(filter.genres, genre) })}
                   className={chipClass(selected)}
                 >
-                  <span aria-hidden="true">{GENRE_EMOJI[genre]}</span>
+                  <Emoji emoji={GENRE_EMOJI[genre]} />
                   {GENRE_LABEL[genre]}
                 </button>
               );

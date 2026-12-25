@@ -52,7 +52,7 @@ export const COLORS: Record<ColorToken, ColorClasses> = {
     chip: 'bg-sky-100 text-sky-700',
     accent: 'border-l-sky-400',
     header: 'bg-sky-50 text-sky-900',
-    surface: 'bg-sky-50/60',
+    surface: 'bg-sky-100',
     dot: 'bg-sky-400',
   },
   violet: {
@@ -60,7 +60,7 @@ export const COLORS: Record<ColorToken, ColorClasses> = {
     chip: 'bg-violet-100 text-violet-700',
     accent: 'border-l-violet-400',
     header: 'bg-violet-50 text-violet-900',
-    surface: 'bg-violet-50/60',
+    surface: 'bg-violet-100',
     dot: 'bg-violet-400',
   },
   amber: {
@@ -68,7 +68,7 @@ export const COLORS: Record<ColorToken, ColorClasses> = {
     chip: 'bg-amber-100 text-amber-700',
     accent: 'border-l-amber-400',
     header: 'bg-amber-50 text-amber-900',
-    surface: 'bg-amber-50/60',
+    surface: 'bg-amber-100',
     dot: 'bg-amber-400',
   },
   rose: {
@@ -76,7 +76,7 @@ export const COLORS: Record<ColorToken, ColorClasses> = {
     chip: 'bg-rose-100 text-rose-700',
     accent: 'border-l-rose-400',
     header: 'bg-rose-50 text-rose-900',
-    surface: 'bg-rose-50/60',
+    surface: 'bg-rose-100',
     dot: 'bg-rose-400',
   },
   emerald: {
@@ -84,7 +84,7 @@ export const COLORS: Record<ColorToken, ColorClasses> = {
     chip: 'bg-emerald-100 text-emerald-700',
     accent: 'border-l-emerald-400',
     header: 'bg-emerald-50 text-emerald-900',
-    surface: 'bg-emerald-50/60',
+    surface: 'bg-emerald-100',
     dot: 'bg-emerald-400',
   },
   teal: {
@@ -92,7 +92,7 @@ export const COLORS: Record<ColorToken, ColorClasses> = {
     chip: 'bg-teal-100 text-teal-700',
     accent: 'border-l-teal-400',
     header: 'bg-teal-50 text-teal-900',
-    surface: 'bg-teal-50/60',
+    surface: 'bg-teal-100',
     dot: 'bg-teal-400',
   },
   orange: {
@@ -100,7 +100,7 @@ export const COLORS: Record<ColorToken, ColorClasses> = {
     chip: 'bg-orange-100 text-orange-700',
     accent: 'border-l-orange-400',
     header: 'bg-orange-50 text-orange-900',
-    surface: 'bg-orange-50/60',
+    surface: 'bg-orange-100',
     dot: 'bg-orange-400',
   },
   slate: {
@@ -108,7 +108,7 @@ export const COLORS: Record<ColorToken, ColorClasses> = {
     chip: 'bg-slate-100 text-slate-700',
     accent: 'border-l-slate-400',
     header: 'bg-slate-50 text-slate-900',
-    surface: 'bg-slate-50/60',
+    surface: 'bg-slate-100',
     dot: 'bg-slate-400',
   },
 };
@@ -119,19 +119,19 @@ export const COLORS: Record<ColorToken, ColorClasses> = {
  * **Map pins only.** Leaflet builds its `DivIcon` markers from an HTML string
  * that never goes through the Tailwind scanner, so the pins are styled inline
  * from this map. Route lines used to cycle through it too; they are one ink
- * colour now, so a day-2 route can never be mistaken for the 할일 category. The values mirror Tailwind's `*-500` shade — one step darker
- * than {@link ColorClasses.dot} so a white-bordered pin stays readable on top
- * of map tiles.
+ * colour now, so a day-2 route can never be mistaken for the 할일 category. The values equal the `*-400` stops `index.css` redefines, so a
+ * category is one colour on the board, the timeline and the map; each keeps a
+ * white glyph at 3:1 or better.
  */
 export const COLOR_HEX: Record<ColorToken, string> = {
-  sky: '#0ea5e9',
-  violet: '#8b5cf6',
-  amber: '#f59e0b',
-  rose: '#f43f5e',
-  emerald: '#10b981',
-  teal: '#14b8a6',
-  orange: '#f97316',
-  slate: '#64748b',
+  sky: '#256fa0',
+  violet: '#6c539c',
+  amber: '#af7b11',
+  rose: '#b14a62',
+  emerald: '#357950',
+  teal: '#248388',
+  orange: '#bd5a1e',
+  slate: '#545f6c',
 };
 
 /** Fallback used when a column carries an unknown color token. */

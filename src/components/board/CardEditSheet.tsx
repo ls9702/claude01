@@ -282,7 +282,7 @@ export default function CardEditSheet({
                 linkedPage ? 'text-ink' : 'text-ink-faint'
               }`}
             >
-              {linkedPage ? `🎨 ${linkedPage.title}` : drawPageId ? '없는 페이지' : '없음'}
+              {linkedPage ? linkedPage.title : drawPageId ? '없는 페이지' : '없음'}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button

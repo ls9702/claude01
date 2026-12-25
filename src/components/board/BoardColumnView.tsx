@@ -5,7 +5,6 @@ import { useCollapsedStore, useColumnCollapsed } from '../../stores/collapsedCol
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { SheetScheduleCount } from '../../timeline/scheduleSummary';
 import type { BoardColumn, Card, Id } from '../../types/models';
-import { colorClasses } from '../../utils/colors';
 import Icon from '../common/Icon';
 import { EmojiIcon } from '../common/Icon';
 import CardItem from './CardItem';
@@ -65,7 +64,6 @@ export default function BoardColumnView({
   onEditColumn,
   compact = false,
 }: BoardColumnViewProps) {
-  const colors = colorClasses(column.color);
   const collapsed = useColumnCollapsed(column.id);
   const toggleCollapsed = useCollapsedStore((state) => state.toggle);
   /**
@@ -99,7 +97,7 @@ export default function BoardColumnView({
         isOver ? 'border-line-strong ring-2 ring-line-strong ring-inset' : 'border-line',
       ].join(' ')}
     >
-      <header className={`flex h-11 shrink-0 items-center gap-2 px-3 ${colors.header}`}>
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-ink">
         {/* The header *is* the fold toggle (M15 §2) — the whole row bar the
             two action buttons, so it is a target you cannot miss. */}
         <button
@@ -120,11 +118,11 @@ export default function BoardColumnView({
               collapsed ? '-rotate-90' : '',
             ].join(' ')}
           />
-          <EmojiIcon emoji={column.icon} className="bg-surface/70" />
+          <EmojiIcon emoji={column.icon} color={column.color} />
           <h2 className="min-w-0 flex-1 truncate text-label font-semibold">{column.name}</h2>
           <span
             data-testid="column-count"
-            className="rounded-full bg-surface/70 px-2 py-px text-micro tabular-nums"
+            className="px-1 text-micro tabular-nums text-ink-muted"
           >
             {cards.length}
           </span>

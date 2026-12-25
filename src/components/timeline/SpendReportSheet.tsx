@@ -232,7 +232,7 @@ export default function SpendReportSheet({
                 >
                   <th colSpan={3} className="px-2 py-1.5 text-left">
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <EmojiIcon emoji={group.column.icon} />
+                      <EmojiIcon emoji={group.column.icon} color={group.column.color} />
                       <span className="min-w-0 truncate text-micro font-semibold text-ink">
                         {group.column.name}
                       </span>

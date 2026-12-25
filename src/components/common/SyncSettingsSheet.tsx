@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { refreshAiCapability } from '../../ai/aiClient';
 import { useAiStore } from '../../ai/aiSettings';
 import { SYNC_STATUS_LABELS, useSyncStore } from '../../stores/syncStore';
@@ -154,6 +154,12 @@ interface Notice {
  * of the three is missing beats a disabled switch with no explanation.
  */
 type AiStatusState = 'off' | 'unconfigured' | 'checking' | 'no-key' | 'ready';
+
+const LICENSES = [
+  { name: 'Phosphor Icons', file: 'phosphor-icons-MIT.txt' },
+  { name: 'Twemoji (CC BY 4.0)', file: 'twemoji-CC-BY-4.0.txt' },
+  { name: 'Wanted Sans', file: 'wanted-sans-OFL.txt' },
+];
 
 const AI_STATUS_TEXT: Record<AiStatusState, string> = {
   off: 'AI 기능을 켜면 보드·일정에 AI 버튼이 나타나요',
@@ -789,6 +795,25 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
             {configured
               ? '세션 전환·백업 복원·공지·사진 보관함 설정 (비밀번호 필요)'
               : '서버에 연결하면 쓸 수 있어요'}
+          </p>
+
+          {/* 그림과 글꼴의 출처 (M57) — Twemoji는 표기가 조건이고, 나머지 둘도
+              라이선스 글을 함께 싣는 것이 조건이다. */}
+          <p data-testid="licenses" className="mt-4 text-micro font-normal text-ink-faint">
+            오픈소스{' '}
+            {LICENSES.map(({ name, file }, index) => (
+              <Fragment key={file}>
+                {index > 0 ? ' · ' : ''}
+                <a
+                  href={`${import.meta.env.BASE_URL}licenses/${file}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="inline-block py-2 underline decoration-line-strong underline-offset-4 hover:text-ink"
+                >
+                  {name}
+                </a>
+              </Fragment>
+            ))}
           </p>
         </div>
       </div>

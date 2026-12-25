@@ -180,8 +180,9 @@ export default function LocationAuditSheet({ tripId, onClose }: LocationAuditShe
   /** 퓨즈(429)나 중단으로 끝까지 못 간 훑기. */
   const partial = phase === 'done' && rows.length < total;
 
-  const label = (row: AuditRow): { icon: string; title: string } => ({
-    icon: workspace.columns[row.columnId]?.icon ?? '📍',
+  const label = (row: AuditRow): { icon: string; color?: string; title: string } => ({
+    icon: workspace.columns[row.columnId]?.icon ?? '📌',
+    color: workspace.columns[row.columnId]?.color,
     title: row.title,
   });
 
@@ -316,7 +317,7 @@ export default function LocationAuditSheet({ tripId, onClose }: LocationAuditShe
             {movable.length > 0 ? (
               <ul>
                 {movable.map((row) => {
-                  const { icon, title } = label(row);
+                  const { icon, color, title } = label(row);
                   const on = checked.has(row.cardId);
                   return (
                     <li key={row.cardId}>
@@ -331,7 +332,7 @@ export default function LocationAuditSheet({ tripId, onClose }: LocationAuditShe
                         className="flex min-h-11 w-full items-center gap-3 rounded-md px-1 py-2 text-left transition-colors duration-[140ms] ease-quick hover:bg-sunken"
                       >
                         <TodoCheck done={on} />
-                        <EmojiIcon emoji={icon} />
+                        <EmojiIcon emoji={icon} color={color} />
                         <span className="min-w-0 flex-1 truncate text-label text-ink">{title}</span>
                         <span
                           data-testid="location-audit-distance"

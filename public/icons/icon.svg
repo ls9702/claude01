@@ -1,32 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Trip Board">
-  <title>Trip Board</title>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#57534e"/>
-      <stop offset="1" stop-color="#1c1917"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" ry="112" fill="url(#bg)"/>
-  <path
-    fill="#fcd34d"
-    d="M256 56
-       C244 56 234 84 232 120
-       L230 170
-       L60 300
-       L60 348
-       L226 316
-       L218 392
-       L176 432
-       L176 464
-       L256 442
-       L336 464
-       L336 432
-       L294 392
-       L286 316
-       L452 348
-       L452 300
-       L282 170
-       L280 120
-       C278 84 268 56 256 56
-       Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Trip Board"><title>Trip Board</title>
+  <!-- 여행가방 글리프: Phosphor Icons (MIT) -->
+  <rect width="512" height="512" rx="112" ry="112" fill="#256fa0"/>
+  <g transform="translate(92.16 92.16) scale(1.28)"><path fill="#fff" d="M192,48H168V24A24,24,0,0,0,144,0H112A24,24,0,0,0,88,24V48H64A16,16,0,0,0,48,64V208a16,16,0,0,0,16,16H80v16a8,8,0,0,0,16,0V224h64v16a8,8,0,0,0,16,0V224h16a16,16,0,0,0,16-16V64A16,16,0,0,0,192,48ZM96,192a8,8,0,0,1-16,0V80a8,8,0,0,1,16,0Zm40,0a8,8,0,0,1-16,0V80a8,8,0,0,1,16,0ZM152,48H104V24a8,8,0,0,1,8-8h32a8,8,0,0,1,8,8Zm24,144a8,8,0,0,1-16,0V80a8,8,0,0,1,16,0Z"/></g>
 </svg>

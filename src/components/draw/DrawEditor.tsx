@@ -76,7 +76,7 @@ import type { DrawElement, DrawImage, DrawPage, Id } from '../../types/models';
 import { newId } from '../../utils/ids';
 import { preparePhoto } from '../../utils/photos';
 import AnchoredMenu from '../common/AnchoredMenu';
-import Icon from '../common/Icon';
+import Icon, { Emoji } from '../common/Icon';
 import DrawElementView from './DrawElementView';
 import Sheet from '../common/Sheet';
 import {
@@ -1796,7 +1796,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
               onClick={() => setLinksOpen((open) => !open)}
               className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-sunken px-2 text-micro tabular-nums text-ink-muted"
             >
-              <span aria-hidden="true">🎨</span>
+              <Icon name="link" size={16} />
               {linkedCards.length}
             </button>
             {linksOpen ? (
@@ -2168,8 +2168,9 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
             }}
             className="absolute z-10 flex items-center gap-1 rounded-2xl border border-line bg-surface/95 px-2 py-1 shadow-float"
           >
-            <span className="px-1 text-micro text-ink-muted">
-              <span aria-hidden="true">🔒 </span>잠김
+            <span className="inline-flex items-center gap-1 px-1 text-micro text-ink-muted">
+              <Icon name="lock" size={16} />
+              잠김
             </span>
             <button
               type="button"
@@ -2323,7 +2324,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
               onClick={() => setPickerOpen(true)}
               className={`${CHIP_BUTTON} h-11 shrink-0 lg:h-9`}
             >
-              <span aria-hidden="true">{sticker}</span>
+              <Emoji emoji={sticker} />
               스티커
             </button>
             {/* 사진 붙이기 (M53-2, B2) — `<label>`이 감싼 숨은 input, 모든 모바일
@@ -2443,7 +2444,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
                   emoji === sticker ? 'border-ink bg-sunken' : 'border-line'
                 }`}
               >
-                {emoji}
+                <Emoji emoji={emoji} size={28} />
               </button>
             ))}
           </div>

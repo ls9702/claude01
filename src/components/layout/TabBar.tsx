@@ -21,18 +21,6 @@ const TAB_ICONS: Record<TabId, IconName> = {
 };
 
 /**
- * 여섯 칸이 320px에 들어가려면 한 칸이 53px이다 (M52a).
- *
- * 앞의 다섯 라벨은 두 글자라 11px 활자로 22px면 되는데 「드로우」만 세 글자라
- * 33px이고, 좌우 여백까지 세면 그 칸이 먼저 터진다. 그래서 **그 칸에만** 한
- * 단계 작은 활자를 준다 — 탭 줄을 가로 스크롤로 만드는 것보다 훨씬 조용하고,
- * 여섯 개를 다 줄이면 앞의 다섯이 이유 없이 작아진다.
- *
- * `lg`(위쪽 바)에서는 자리가 남으므로 원래 활자로 돌아온다.
- */
-const NARROW_TAB_LABEL = 'text-[0.625rem] lg:text-label';
-
-/**
  * Bottom tab bar on mobile; a top bar from `lg` (≥1024px) up.
  *
  * **The tab row holds tabs and nothing else** (M9 §3.3): exactly six cells
@@ -84,7 +72,8 @@ export default function TabBar() {
       ].join(' ')}
     >
       {/* 여섯 칸 (M52a). `lg` 아래에서는 균등 격자라 한 칸이 화면 폭의 1/6이고,
-          라벨이 그 안에서 넘치지 않는 것은 위 `NARROW_TAB_LABEL`이 지킨다. */}
+          가장 긴 「드로우」(33px)도 320px 화면의 한 칸(53px)에 들어간다. 활자는
+          여섯이 모두 같다 — 하나만 작으면 그 칸만 아래로 처져 보인다. */}
       <div className="mx-auto grid max-w-3xl grid-cols-6 lg:flex lg:h-14 lg:max-w-5xl lg:items-center lg:gap-1 lg:px-6">
         <span className="hidden select-none pr-4 text-title text-ink lg:block">Trip Board</span>
 
@@ -100,7 +89,6 @@ export default function TabBar() {
               onClick={() => setTab(tab)}
               className={[
                 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-1 text-micro',
-                TAB_LABELS[tab].length > 2 ? NARROW_TAB_LABEL : '',
                 'transition-colors duration-[140ms] ease-quick',
                 'lg:h-9 lg:flex-row lg:gap-2 lg:rounded-full lg:px-4 lg:text-label',
                 active
@@ -114,8 +102,8 @@ export default function TabBar() {
                   className="absolute top-0 h-[2px] w-8 rounded-full bg-ink lg:hidden"
                 />
               ) : null}
-              <Icon name={TAB_ICONS[tab]} size={24} className="lg:hidden" />
-              <Icon name={TAB_ICONS[tab]} size={16} className="hidden lg:block" />
+              <Icon name={TAB_ICONS[tab]} size={24} filled={active} className="lg:hidden" />
+              <Icon name={TAB_ICONS[tab]} size={16} filled={active} className="hidden lg:block" />
               <span className="max-w-full truncate">{TAB_LABELS[tab]}</span>
               {/* 아래쪽 바에서는 아이콘 어깨 위에(절대), 위쪽 바에서는 라벨
                   뒤에(정적) 붙는다 — 같은 배지 하나가 두 배치를 다 산다. */}

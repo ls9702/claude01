@@ -32,7 +32,7 @@ import {
   registerMapPanel,
   registerMapPopup,
 } from './mapLayerSlots';
-import Icon from '../common/Icon';
+import Icon, { Emoji } from '../common/Icon';
 import {
   CHIP_BUTTON,
   CHIP_SELECTED,
@@ -231,9 +231,7 @@ export function UserGourmetToggle({ state, top }: ToggleProps) {
         state.active ? 'border-ink text-ink' : 'border-line text-ink-muted hover:text-ink',
       ].join(' ')}
     >
-      <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>
-        ⭐
-      </span>
+      <Icon name="star" size={20} filled={state.active} />
     </button>
   );
 }
@@ -274,7 +272,7 @@ export function UserGourmetPanel({ state }: { state: UserGourmetState }) {
           onClick={() => state.setCollapsed(false)}
           className="inline-flex h-9 max-w-full items-center gap-1 rounded-full bg-surface/97 px-3 text-label text-ink shadow-float transition-colors duration-[140ms] ease-quick hover:bg-surface"
         >
-          <span aria-hidden="true">⭐</span>
+          <Icon name="star" size={16} filled />
           <span className="min-w-0 truncate">내 맛집 {state.spots.length}곳</span>
           <Icon name="chevron-up" size={16} className="text-ink-faint" />
         </button>
@@ -334,7 +332,7 @@ export function UserGourmetPanel({ state }: { state: UserGourmetState }) {
               }
               className={chip(selected)}
             >
-              <span aria-hidden="true">{USER_GENRE_EMOJI[genre]}</span>
+              <Emoji emoji={USER_GENRE_EMOJI[genre]} />
               {USER_GENRE_LABEL[genre]}
             </button>
           );
@@ -352,7 +350,7 @@ export function UserGourmetPanel({ state }: { state: UserGourmetState }) {
           }
           className={chip(state.filter.includeNone)}
         >
-          <span aria-hidden="true">{NO_GENRE_EMOJI}</span>
+          <Emoji emoji={NO_GENRE_EMOJI} />
           {NO_GENRE_LABEL}
         </button>
       </div>
@@ -416,7 +414,7 @@ export function UserGourmetPopup({ state, onEdit }: PopupProps) {
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="truncate text-title text-ink">
-            <span aria-hidden="true">{spot.emoji}</span> {spot.title}
+            <Emoji emoji={spot.emoji} /> {spot.title}
           </p>
           <p
             data-testid="usergourmet-popup-genre"

@@ -7,6 +7,7 @@ import {
   strokePath,
   textLines,
 } from '../../draw/geometry';
+import { emojiArt } from '../../design/art';
 import { HIGHLIGHT_OPACITY, clampOpacity } from '../../draw/tools';
 import type { DrawElement, Id } from '../../types/models';
 
@@ -193,15 +194,7 @@ function DrawElementView({
     case 'sticker':
       return (
         <g {...common}>
-          <text
-            x={element.x}
-            y={element.y}
-            fontSize={element.size}
-            textAnchor="middle"
-            dominantBaseline="central"
-          >
-            {element.emoji}
-          </text>
+          <StickerArt emoji={element.emoji} x={element.x} y={element.y} size={element.size} />
           {selected ? <SelectionRing element={element} /> : null}
         </g>
       );
@@ -271,6 +264,35 @@ function DrawElementView({
  * 돌려준다). 그래서 「바뀐 것만 다시 그린다」가 정확히 성립한다.
  */
 export default memo(DrawElementView);
+
+/**
+ * 스티커 한 장. 저장된 것은 여전히 이모지 한 글자고, 그릴 때만 우리 그림이 된다.
+ * 그림은 **중첩 SVG**로 박혀 있어서 PNG로 떨어져 나가도(`draw/png`) 함께 간다.
+ * `<title>`은 글자를 DOM에 남긴다. 그림이 없는 글자는 기기의 이모지로 그린다.
+ */
+function StickerArt({ emoji, x, y, size }: { emoji: string; x: number; y: number; size: number }) {
+  const art = emojiArt(emoji);
+  if (!art) {
+    return (
+      <text x={x} y={y} fontSize={size} textAnchor="middle" dominantBaseline="central">
+        {emoji}
+      </text>
+    );
+  }
+  return (
+    <svg
+      x={x - size / 2}
+      y={y - size / 2}
+      width={size}
+      height={size}
+      viewBox="0 0 36 36"
+      // 투명한 네모가 상자를 `size` 그대로 지킨다 — 압정처럼 가는 그림도 폭이 줄지 않는다.
+      dangerouslySetInnerHTML={{
+        __html: `<title>${emoji}</title><rect width="36" height="36" fill="none"/>${art}`,
+      }}
+    />
+  );
+}
 
 /** 선택된 요소를 감싸는 점선 — 채우지 않는다(밑의 그림을 가리지 않게). */
 function SelectionRing({ element }: { element: DrawElement }) {

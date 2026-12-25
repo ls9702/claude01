@@ -3,6 +3,7 @@ import { TileLayer } from 'react-leaflet';
 import { MY_LOCATION_HEX } from '../../map/geolocate';
 import type { Id } from '../../types/models';
 import { colorHex } from '../../utils/colors';
+import { emojiHtml, signPinCss, signPinInner } from '../../design/art';
 
 /** OpenStreetMap's standard raster tiles. */
 export const OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -51,12 +52,11 @@ const escapeHtml = (value: string): string =>
 const PIN_PX = 30;
 
 /**
- * A teardrop pin in the column's color with the column's emoji inside.
+ * The column's sign, planted on the map: its colour, its white glyph, a tail.
  *
  * Leaflet builds a `DivIcon` from an HTML **string**, which the Tailwind
  * scanner never sees — so every rule here is inline, and the color comes from
- * {@link colorHex} rather than from a class. The rotated square makes the
- * classic map-pin silhouette; the emoji is counter-rotated to stay upright.
+ * {@link colorHex} rather than from a class.
  * The tip sits ~6px below the icon box, hence the `iconAnchor` of 36.
  */
 export function cardPinIcon(
@@ -84,14 +84,9 @@ export function cardPinIcon(
     `<div data-testid="${escapeHtml(testId)}" data-card-id="${escapeHtml(cardId)}"`,
     ` data-column-id="${escapeHtml(columnId)}"`,
     ` data-dimmed="${dimmed ? 'true' : 'false'}"`,
-    ` style="width:${PIN_PX}px;height:${PIN_PX}px;background:${hex};border:2px solid #fff;`,
-    dimmed ? 'opacity:0.35;' : '',
-    `border-radius:50% 50% 50% 0;transform:rotate(-45deg);`,
-    `box-shadow:0 2px 6px rgba(28,25,23,0.35);display:flex;align-items:center;`,
-    `justify-content:center;">`,
-    `<span style="transform:rotate(45deg);font-size:15px;line-height:1;">`,
-    escapeHtml(icon),
-    '</span></div>',
+    ` style="${signPinCss(hex, dimmed)}">`,
+    signPinInner(hex, icon),
+    '</div>',
   ].join('');
 
   return divIcon({
@@ -132,7 +127,7 @@ export function userGourmetIcon(emoji: string, cardId: Id, genre: string): DivIc
     `border:2px solid ${USER_GOURMET_RING_HEX};border-radius:9999px;`,
     'box-shadow:0 2px 6px rgba(28,25,23,0.45);display:flex;align-items:center;',
     'justify-content:center;">',
-    `<span style="font-size:17px;line-height:1;">${escapeHtml(emoji)}</span>`,
+    emojiHtml(emoji, 18),
     '</div>',
     '<span data-testid="usergourmet-pin-label" style="padding:0 5px;border-radius:9999px;',
     `background:#fff;color:${USER_GOURMET_RING_HEX};font-size:10px;line-height:15px;`,

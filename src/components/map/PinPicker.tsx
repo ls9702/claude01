@@ -135,8 +135,10 @@ export default function PinPicker({ initial, fallback, onPick, onClose }: PinPic
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[500] flex items-center justify-center"
         >
-          <span className="-mt-6" style={{ fontSize: 32, lineHeight: 1 }}>
-            📍
+          {/* 24칸 그림의 뾰족한 끝이 아래에서 1.5칸 위에 있다 — 그 끝이 정확히
+              화면 한가운데(저장될 자리)에 오게 올린다. */}
+          <span className="-translate-y-[10.5px] text-now drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]">
+            <Icon name="pin" size={24} filled />
           </span>
         </div>
 

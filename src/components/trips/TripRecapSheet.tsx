@@ -99,7 +99,7 @@ export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapS
     >
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1 truncate text-label font-normal text-ink">
-          <EmojiIcon emoji={row.column.icon} className="bg-surface/70" />
+          <EmojiIcon emoji={row.column.icon} color={row.column.color} />
           {row.column.name}
         </span>
         <span className="shrink-0 text-label font-semibold tabular-nums text-ink">
@@ -251,7 +251,7 @@ export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapS
             <ul className="mt-2">
               {topCards.map((card, index) => {
                 const title = card.title;
-                const icon = workspace.columns[card.columnId]?.icon ?? '📌';
+                const column = workspace.columns[card.columnId];
                 // Rank, name, money: three sizes, so the eye can skim one
                 // column at a time instead of reading every row (§4.6-3).
                 return (
@@ -270,7 +270,7 @@ export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapS
                         {index + 1}
                       </span>
                       {title.trimStart().startsWith(FLIGHT_CARD_PREFIX) ? null : (
-                        <EmojiIcon emoji={icon} className="bg-surface/70" />
+                        <EmojiIcon emoji={column?.icon ?? '📌'} color={column?.color} />
                       )}
                       <span className="min-w-0 flex-1 truncate text-label font-normal text-ink">
                         {title}

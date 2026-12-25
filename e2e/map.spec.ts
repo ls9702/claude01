@@ -519,7 +519,7 @@ test('여행에 목적지를 정하면 지도가 그 근처에서 열린다', as
   // 여행 카드의 둘째 줄이 목적지를 함께 말한다.
   const period = page.getByTestId('trip-card').filter({ hasText: '가을 여행' }).getByTestId('trip-period');
   await expect(period).toHaveAttribute('data-destination', 'true');
-  await expect(period).toContainText('📍 오사카시');
+  await expect(period).toContainText('오사카시');
 
   await page.getByTestId('trip-card').filter({ hasText: '가을 여행' }).getByTestId('trip-open').click();
   await expect(page).toHaveURL(/#\/board$/);
@@ -564,7 +564,7 @@ test('목적지를 지우면 여행 카드에서도 사라진다', async ({ page
   await page.getByTestId('trip-submit').click();
 
   const card = page.getByTestId('trip-card').filter({ hasText: '오사카 3박' });
-  await expect(card.getByTestId('trip-period')).toContainText('📍 오사카시');
+  await expect(card.getByTestId('trip-period')).toContainText('오사카시');
 
   // 수정 시트는 저장된 목적지를 그대로 들고 열린다.
   await card.getByTestId('trip-edit').click();
@@ -576,7 +576,7 @@ test('목적지를 지우면 여행 카드에서도 사라진다', async ({ page
   await expect(page.getByTestId('trip-form')).toHaveCount(0);
 
   await expect(card.getByTestId('trip-period')).toHaveAttribute('data-destination', 'false');
-  await expect(card.getByTestId('trip-period')).not.toContainText('📍');
+  await expect(card.getByTestId('trip-period')).not.toContainText('오사카시');
 });
 
 test('검색이 실패하면 한국어 안내가 뜬다', async ({ page }) => {

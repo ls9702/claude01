@@ -1,12 +1,27 @@
 @import "tailwindcss";
 
+/* Wanted Sans 1.0.3 (OFL 1.1) — KS X 1001 한글 2,350자 + 라틴 + 기호, 굵기 400–700을
+   한 파일에. 만드는 법은 scripts/subset-font.sh. 여기 없는 글자는 기기 글꼴로 떨어진다. */
+@font-face {
+  font-family: "Wanted Sans";
+  src: url("./assets/fonts/WantedSans-KS1001-400-700.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  /* 크롬은 ascent·descent를 정수 픽셀로 반올림한 뒤 남는 여백을 내림해서 나눈다.
+     글꼴이 적어 온 값(95%·24%)으로는 11·13·15px 글자가 모두 1px쯤 떠서 옆 아이콘과
+     어긋난다. 우리가 쓰는 크기에서 글자가 줄 한가운데 오는 값을 골라 적는다. */
+  ascent-override: 99%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+
 /* CSS-first Tailwind v4 config — the Trip Board design system (M9).
    The default type / radius / shadow scales are deliberately erased so a
    stray `text-sm` or `rounded-2xl` produces nothing and gets caught. */
 @theme {
   /* ── 폰트 ───────────────────────────────────────────── */
   --font-sans:
-    Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    "Wanted Sans", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 
   /* ── 타입 스케일: 정확히 5단. 기본 스케일은 폐기한다 ── */
   --text-*: initial;
@@ -79,6 +94,52 @@
 
   --color-ok: oklch(0.6 0.13 155);
   --color-ok-wash: oklch(0.96 0.035 155);
+
+  /* ── 카테고리 여덟 잉크 ─────────────────────────────────
+     저장된 토큰 이름(sky…slate)은 그대로 두고 값만 새로 잡는다. Tailwind 기본
+     팔레트는 명도가 제각각인 무지개라 여덟 개를 늘어놓으면 화면이 색으로
+     찬다 — 여기서는 비슷한 명도의 인쇄 잉크 여덟이다. 400은 `colors.ts`의
+     COLOR_HEX와 같은 값이고 흰 글리프와 3:1을 넘는다. */
+  --color-sky-50: #eff7fd;
+  --color-sky-100: #e1effb;
+  --color-sky-400: #256fa0;
+  --color-sky-700: #145882;
+  --color-sky-900: #14364e;
+  --color-violet-50: #f7f4fd;
+  --color-violet-100: #eeeafa;
+  --color-violet-400: #6c539c;
+  --color-violet-700: #5a4484;
+  --color-violet-900: #372b4f;
+  --color-amber-50: #fbf5ec;
+  --color-amber-100: #f5ebdd;
+  --color-amber-400: #af7b11;
+  --color-amber-700: #744800;
+  --color-amber-900: #462d00;
+  --color-rose-50: #fff2f4;
+  --color-rose-100: #fbe7ea;
+  --color-rose-400: #b14a62;
+  --color-rose-700: #872f46;
+  --color-rose-900: #51202c;
+  --color-emerald-50: #f1f8f3;
+  --color-emerald-100: #e2f1e6;
+  --color-emerald-400: #357950;
+  --color-emerald-700: #24603d;
+  --color-emerald-900: #1b3b27;
+  --color-teal-50: #eff8f8;
+  --color-teal-100: #ddf2f3;
+  --color-teal-400: #248388;
+  --color-teal-700: #005f63;
+  --color-teal-900: #0e3a3c;
+  --color-orange-50: #fff3ed;
+  --color-orange-100: #fae9e1;
+  --color-orange-400: #bd5a1e;
+  --color-orange-700: #893400;
+  --color-orange-900: #522308;
+  --color-slate-50: #f4f6f8;
+  --color-slate-100: #eaedf1;
+  --color-slate-400: #545f6c;
+  --color-slate-700: #4a535f;
+  --color-slate-900: #2e333a;
 
   /* ── 모션: 둘 ───────────────────────────────────────── */
   --ease-quick: cubic-bezier(0.22, 0.8, 0.28, 1);

@@ -51,7 +51,7 @@ export const DRAW_TOOLS: readonly DrawToolSpec[] = [
   { id: 'pen', label: '펜', icon: 'pencil' },
   { id: 'highlight', label: '형광펜', icon: 'highlighter' },
   { id: 'eraser', label: '지우개', icon: 'eraser' },
-  { id: 'select', label: '선택', icon: 'drag' },
+  { id: 'select', label: '선택', icon: 'cursor' },
   { id: 'line', label: '직선', icon: 'line' },
   { id: 'arrow', label: '화살표', icon: 'arrow' },
   { id: 'rect', label: '사각형', icon: 'square' },

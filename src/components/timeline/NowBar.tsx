@@ -20,6 +20,7 @@ interface LineProps {
   /** Shown instead of an entry — 지금은 빈 시간 / 오늘 남은 일정 없음. */
   fallback: string;
   icon: string;
+  color?: string;
   title: string;
   spendTestId: string;
   /** 지금 is the protagonist; 다음 is context clipped to the right. */
@@ -33,6 +34,7 @@ function NowLine({
   entry,
   fallback,
   icon,
+  color,
   title,
   spendTestId,
   lead = false,
@@ -67,7 +69,7 @@ function NowLine({
             onClick={() => onOpen(entry)}
             className="flex min-w-0 flex-1 items-center gap-1 text-left"
           >
-            {showIcon ? <EmojiIcon emoji={icon} /> : null}
+            {showIcon ? <EmojiIcon emoji={icon} color={color} /> : null}
             {/* Shrinks but never grows, so the time stays welded to the name
                 instead of drifting to the far end of a wide bar. */}
             <span
@@ -125,9 +127,10 @@ export default function NowBar({
   onSpend,
   onOpen,
 }: NowBarProps) {
-  const iconOf = (entry?: TimelineEntry): string => {
+  const signOf = (entry?: TimelineEntry): { icon: string; color?: string } => {
     const card = entry ? cards[entry.cardId] : undefined;
-    return (card ? columns[card.columnId]?.icon : undefined) ?? '📌';
+    const column = card ? columns[card.columnId] : undefined;
+    return { icon: column?.icon ?? '📌', color: column?.color };
   };
   const titleOf = (entry?: TimelineEntry): string =>
     (entry ? cards[entry.cardId]?.title : undefined) ?? '일정';
@@ -144,8 +147,6 @@ export default function NowBar({
       data-has-next={next ? 'true' : 'false'}
       className="mx-4 mb-2 flex h-11 shrink-0 items-center overflow-hidden rounded-md border border-line bg-surface shadow-raise"
     >
-      <span aria-hidden="true" className="h-full w-[3px] shrink-0 bg-now" />
-
       {/* One reading measure, not one monitor: on a 1920px screen an unbounded
           row parked 지금 and 다음 900px apart and the pair stopped being a
           pair (M9 §4.4-3). */}
@@ -154,7 +155,7 @@ export default function NowBar({
           label="지금"
           entry={current}
           fallback={idleText}
-          icon={iconOf(current)}
+          {...signOf(current)}
           title={titleOf(current)}
           spendTestId="now-spend"
           lead
@@ -168,7 +169,7 @@ export default function NowBar({
           label="다음"
           entry={next}
           fallback="오늘 남은 일정 없음"
-          icon={iconOf(next)}
+          {...signOf(next)}
           title={titleOf(next)}
           spendTestId="next-spend"
           onSpend={onSpend}

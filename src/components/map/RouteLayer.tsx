@@ -11,6 +11,9 @@ import {
   type RouteLeg,
 } from '../../timeline/route';
 import { formatClock, formatDuration } from '../../utils/time';
+import { colorHex } from '../../utils/colors';
+import { glyphHtml } from '../../design/art';
+import { EmojiIcon } from '../common/Icon';
 
 /** One day's route, ready to draw. */
 export interface RouteDrawing {
@@ -82,8 +85,8 @@ function stopIcon(order: number, cardId: Id, color: string, dayIndex?: number): 
  *
  * No plugin and no canvas: an inline SVG chevron drawn pointing **north** and
  * turned by `bearing` degrees, which is what a polyline decorator would do
- * anyway. A leg that carries a ride also gets a white pill with that category's
- * emoji, so 🚗 / ✈️ reads at a glance.
+ * anyway. A leg that carries a ride also gets that category's own sign, the one
+ * its board header wears, so 이동수단 reads at a glance.
  *
  * M15 §3 — the arrowhead was 16px of thin outline and the owner reported never
  * having seen one. It is 22px now, with a heavier white keyline and a drop
@@ -96,7 +99,7 @@ function legIcon(
   fromCardId: Id,
   toCardId: Id,
   color: string,
-  rideIcon?: string,
+  ride?: { icon: string; color: string },
 ): DivIcon {
   const arrow = [
     `<svg width="${ARROW_PX}" height="${ARROW_PX}" viewBox="0 0 24 24" aria-hidden="true"`,
@@ -107,20 +110,20 @@ function legIcon(
     '</svg>',
   ].join('');
 
-  const pill = rideIcon
+  const pill = ride
     ? [
-        `<span style="background:#fff;border-radius:9999px;padding:1px 5px;font-size:12px;`,
-        `line-height:1.4;${SHADOW};">`,
-        escapeHtml(rideIcon),
+        `<span style="display:grid;place-items:center;box-sizing:border-box;width:22px;height:22px;`,
+        `border:2px solid #fff;border-radius:6px;background:${colorHex(ride.color)};color:#fff;${SHADOW};">`,
+        glyphHtml(ride.icon, 14),
         '</span>',
       ].join('')
     : '';
 
-  const width = rideIcon ? 52 : ARROW_PX;
+  const width = ride ? 52 : ARROW_PX;
   const html = [
     `<div data-testid="route-leg" data-from="${escapeHtml(fromCardId)}"`,
     ` data-to="${escapeHtml(toCardId)}"`,
-    ` data-ride="${rideIcon ? 'true' : 'false'}"`,
+    ` data-ride="${ride ? 'true' : 'false'}"`,
     ` style="width:${width}px;height:${ARROW_PX}px;display:flex;align-items:center;`,
     `justify-content:center;gap:2px;">`,
     pill,
@@ -184,7 +187,7 @@ export default function RouteLayer({ drawings, cards, columns }: RouteLayerProps
             {route.legs.map((leg) => {
               const mid = legMidpoint(leg.from, leg.to);
               const ride = leg.transportCardId ? cards[leg.transportCardId] : undefined;
-              const rideIcon = ride ? columns[ride.columnId]?.icon : undefined;
+              const rideColumn = ride ? columns[ride.columnId] : undefined;
 
               return (
                 <Marker
@@ -195,7 +198,7 @@ export default function RouteLayer({ drawings, cards, columns }: RouteLayerProps
                     leg.from.cardId,
                     leg.to.cardId,
                     color,
-                    rideIcon,
+                    rideColumn,
                   )}
                   zIndexOffset={500}
                 >
@@ -224,7 +227,10 @@ export default function RouteLayer({ drawings, cards, columns }: RouteLayerProps
                           data-card-id={ride.id}
                           className="mt-1 text-label text-ink"
                         >
-                          {rideIcon ?? '🚗'} {ride.title}
+                          <span className="inline-flex items-center gap-1">
+                            <EmojiIcon emoji={rideColumn?.icon ?? '🚗'} color={rideColumn?.color ?? 'sky'} />
+                            {ride.title}
+                          </span>
                         </p>
                       ) : null}
                     </div>

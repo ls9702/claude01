@@ -166,10 +166,11 @@ export default function UnscheduledTray({
           <>
             <div data-testid="tray-filters" className="flex gap-2 overflow-x-auto px-4 pb-2">
               {[
-                { id: 'all' as Filter, icon: '', name: '전체' },
+                { id: 'all' as Filter, icon: '', color: undefined, name: '전체' },
                 ...chips.map((column) => ({
                   id: column.id as Filter,
                   icon: column.icon,
+                  color: column.color,
                   name: column.name,
                 })),
               ].map((chip) => {
@@ -184,7 +185,7 @@ export default function UnscheduledTray({
                     onClick={() => setFilter(chip.id)}
                     className={active ? CHIP_SELECTED : CHIP_BUTTON}
                   >
-                    {chip.icon ? <EmojiIcon emoji={chip.icon} /> : null}
+                    {chip.icon ? <EmojiIcon emoji={chip.icon} color={chip.color} /> : null}
                     {chip.name}
                   </button>
                 );

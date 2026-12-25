@@ -18,7 +18,6 @@ import { useUiStore } from '../../stores/uiStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { BoardColumn, Card, Day, Id, Sheet as SheetModel } from '../../types/models';
 import { dayRouteWindowed } from '../../timeline/route';
-import { colorClasses } from '../../utils/colors';
 import { formatBudget } from '../../utils/money';
 import { cardCommentCount, cardSpent } from '../../utils/spend';
 import { formatDuration } from '../../utils/time';
@@ -925,7 +924,6 @@ export default function MapView() {
           <span className="shrink-0 text-micro font-normal text-ink-muted">카테고리</span>
           {legendColumns.map((column) => {
             const active = !mutedColumns.includes(column.id);
-            const colors = colorClasses(column.color);
             return (
               <button
                 key={column.id}
@@ -940,10 +938,12 @@ export default function MapView() {
                 className={[
                   'inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-micro',
                   'transition-colors duration-[140ms] ease-quick lg:h-8',
-                  active ? colors.chip : 'bg-sunken text-ink-faint line-through',
+                  active
+                    ? 'border border-line bg-surface text-ink'
+                    : 'border border-transparent bg-sunken text-ink-faint line-through',
                 ].join(' ')}
               >
-                <EmojiIcon emoji={column.icon} className="bg-surface/60" />
+                <EmojiIcon emoji={column.icon} color={active ? column.color : undefined} />
                 <span className="max-w-24 truncate">{column.name}</span>
               </button>
             );

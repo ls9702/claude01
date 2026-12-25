@@ -1,4 +1,5 @@
 import { COLORS, COLOR_TOKENS, type ColorToken } from '../../utils/colors';
+import { EmojiIcon } from '../common/Icon';
 import { INPUT_CLASS, LABEL_CLASS } from '../common/formStyles';
 
 /** Emojis offered as one-tap category icons. */
@@ -59,11 +60,15 @@ export default function ColumnFields({
               className={[
                 'grid h-11 w-11 place-items-center rounded-md transition-colors duration-[140ms] ease-quick lg:h-9 lg:w-9',
                 icon === preset
-                  ? 'bg-inverse ring-2 ring-line-strong ring-offset-2 ring-offset-surface'
+                  ? 'bg-surface ring-2 ring-ink'
                   : 'bg-sunken hover:bg-line',
               ].join(' ')}
             >
-              {preset}
+              <EmojiIcon
+                emoji={preset}
+                color={icon === preset ? color : undefined}
+                className="scale-125 bg-transparent text-ink"
+              />
             </button>
           ))}
         </div>

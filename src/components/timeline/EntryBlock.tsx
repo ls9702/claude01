@@ -10,7 +10,7 @@ import { PX_PER_MIN, type LaneBox } from '../../timeline/layout';
 import { colorClasses } from '../../utils/colors';
 import { FLIGHT_CARD_PREFIX } from '../../utils/flights';
 import { MIN_ENTRY_MIN, formatTimeRange, minToY, snapMin, yToMin } from '../../utils/time';
-import { EmojiIcon } from '../common/Icon';
+import { CardTitleText, EmojiIcon } from '../common/Icon';
 
 interface EntrySurfaceProps {
   title: string;
@@ -74,7 +74,7 @@ export function EntrySurface({
 
   return (
     <div
-      className={`relative h-full w-full overflow-hidden rounded-md border-l-[3px] px-2 py-1 ring-1 ring-line ${colors.accent} ${colors.surface}`}
+      className={`relative h-full w-full overflow-hidden rounded-xs px-1.5 py-1 ${colors.surface}`}
     >
       {/* 메모 표시 (M39) — 엑셀 셀 모서리의 그 삼각형이 하는 일.
 
@@ -122,13 +122,15 @@ export function EntrySurface({
             role="img"
             aria-label="새벽"
             title="새벽"
-            // Neutral, not the category colour: the accent bar on the left
-            // already says which category this is, and this dot says 새벽.
+            // Neutral, not the category colour: the block's tint already says
+            // which category this is, and this dot says 새벽.
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-faint"
           />
         ) : null}
-        {showIcon ? <EmojiIcon emoji={icon} className="bg-surface/70" /> : null}
-        <span className="min-w-0 truncate">{title}</span>
+        {showIcon ? <EmojiIcon emoji={icon} color={color} /> : null}
+        <span className="min-w-0 truncate">
+          <CardTitleText title={title} />
+        </span>
       </p>
       {short ? null : (
         <p className="truncate text-micro font-normal tabular-nums text-ink-muted">{timeRange}</p>

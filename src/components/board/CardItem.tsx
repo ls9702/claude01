@@ -16,15 +16,15 @@ import { formatDuration } from '../../utils/time';
 import { isCardDone } from '../../todo/checklist';
 import { USER_GENRE_EMOJI, USER_GENRE_LABEL, userGenreOf } from '../../gourmet/userGenres';
 import Avatar from '../common/Avatar';
-import Icon, { type IconName } from '../common/Icon';
+import Icon, { CardTitleText, Emoji, type IconName } from '../common/Icon';
 import TodoCheck from '../common/TodoCheck';
-import { CHIP_MONEY, CHIP_NEUTRAL, POPOVER_CLASS, UNREAD_BADGE_CLASS } from '../common/formStyles';
+import { CHIP_MONEY, POPOVER_CLASS, UNREAD_BADGE_CLASS } from '../common/formStyles';
 
 interface CardSurfaceProps {
   card: Card;
   /** Trip currency used to render the budget chip. */
   currency: string;
-  /** Column color token — drives the left accent border. */
+  /** Column color token — a dot on {@link terse} cards, which mix categories in one strip. */
   color: string;
   /** Slight lift used by the drag overlay ghost. */
   lifted?: boolean;
@@ -63,6 +63,13 @@ interface CardSurfaceProps {
   noteMarkProps?: NoteMarkProps;
 }
 
+/**
+ * 카드의 사실 한 토막 — **알약이 아니라 글자**다. 상자를 벗기면 카드에서 유일하게
+ * 상자를 입은 것이 「지출」이 되고, 그게 눈이 먼저 가야 할 자리다.
+ */
+const FACT_CLASS =
+  'inline-flex h-6 max-w-full items-center gap-1 text-micro font-normal tabular-nums text-ink-muted';
+
 /** How many chips a card may show before the rest fold into `＋N`. */
 const MAX_CHIPS = 3;
 
@@ -70,8 +77,8 @@ const MAX_CHIPS = 3;
  * The card's looks, with no drag wiring — shared by the sortable card and by
  * the `DragOverlay` ghost.
  *
- * Chips are **neutral** (M9 §2.1): the 3px left bar already says which category
- * this is, and repeating it four times in colour was what made 예산 and 지출
+ * Chips are **neutral** (M9 §2.1): the column's sign already says which category
+ * this is, and repeating it on every card in colour was what made 예산 and 지출
  * indistinguishable. The single exception is 지출 — money actually spent is the
  * one thing on a card that has to catch the eye.
  */
@@ -88,7 +95,6 @@ export function CardSurface({
   onToggleDone,
   noteMarkProps,
 }: CardSurfaceProps) {
-  const colors = colorClasses(color);
   // 트레이의 terse 카드는 끌기 위한 손잡이라 상자를 달지 않는다 — 아바타와
   // NEW가 같은 이유로 빠져 있는 자리다.
   const showCheck = todo && !terse;
@@ -197,9 +203,8 @@ export function CardSurface({
   return (
     <article
       className={[
-        'relative rounded-lg border border-line border-l-[3px] bg-surface px-3 py-3',
+        'relative rounded-md border border-line bg-surface px-3 py-3',
         'transition-shadow duration-[140ms] ease-quick',
-        colors.accent,
         lifted ? 'rotate-[0.75deg] shadow-float' : 'shadow-raise',
       ].join(' ')}
     >
@@ -239,6 +244,14 @@ export function CardSurface({
             </span>
           )
         ) : null}
+        {/* 트레이에서는 여러 칸의 카드가 한 줄에 섞이고 표지판이 붙은 머리글이 없다 —
+            거기서만 점 하나가 카테고리를 말한다. */}
+        {terse ? (
+          <span
+            aria-hidden="true"
+            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${colorClasses(color).dot}`}
+          />
+        ) : null}
         {/* 장르 이모지 (M49) — 제목 **앞**, 체크박스와 같은 자리 규칙이다.
             칩 줄에 넣지 않은 이유는 M48이 📝 표식을 칩으로 넣지 않은 이유와 같다:
             칩은 우선순위대로 ＋N으로 접히는 자리라, 정작 바쁜 카드에서 이름표가
@@ -251,7 +264,7 @@ export function CardSurface({
             aria-label={USER_GENRE_LABEL[genre]}
             className="shrink-0 text-label leading-tight"
           >
-            <span aria-hidden="true">{USER_GENRE_EMOJI[genre]}</span>
+            <Emoji emoji={USER_GENRE_EMOJI[genre]} />
           </span>
         ) : null}
         <h3
@@ -263,7 +276,7 @@ export function CardSurface({
             done ? 'text-ink-faint line-through' : 'text-ink',
           ].join(' ')}
         >
-          {card.title}
+          <CardTitleText title={card.title} />
         </h3>
         {/* 상대의 새 코멘트 (M24). 칩 줄이 아니라 제목 줄에 붙는다: 칩은
             우선순위대로 잘려 ＋N으로 접히는 줄이고, 「새 것이 있다」는 접히면
@@ -282,7 +295,7 @@ export function CardSurface({
             louder than the 일정 badge next to it — and it is skipped in the
             tray, where a card only has to be identifiable enough to drag. */}
         {isProfileId(card.createdBy) && !terse ? (
-          <span data-testid="card-author" data-profile={card.createdBy} className="mt-px shrink-0">
+          <span data-testid="card-author" data-profile={card.createdBy} className="mt-px flex shrink-0">
             <Avatar id={card.createdBy} size="sm" />
           </span>
         ) : null}
@@ -306,7 +319,7 @@ export function CardSurface({
                 event.stopPropagation();
                 if (hasBreakdown) setPopoverOpen((open) => !open);
               }}
-              className="inline-flex h-5 items-center gap-1 rounded-full bg-sunken px-2 text-micro tabular-nums text-ink-muted"
+              className="inline-flex h-5 items-center gap-1 text-micro tabular-nums text-ink-muted"
             >
               <Icon name="calendar" size={16} />
               {scheduledCount}
@@ -377,9 +390,9 @@ export function CardSurface({
               aria-label="메모 보기"
               {...noteMarkProps}
               style={{ marginTop: -9, marginBottom: -9, touchAction: 'manipulation' }}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-micro leading-none transition-colors duration-[140ms] ease-quick hover:bg-sunken"
+              className="-mr-2 grid h-8 w-8 shrink-0 place-items-center rounded-md text-ink-faint transition-colors duration-[140ms] ease-quick hover:bg-sunken"
             >
-              <span aria-hidden="true">📝</span>
+              <Icon name="note" size={16} />
             </button>
           </div>
         ) : (
@@ -388,7 +401,7 @@ export function CardSurface({
       ) : null}
 
       {shown.length > 0 ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
           {shown.map((chip) =>
             chip.onTap && !terse ? (
               // 드래그와 싸우지 않는 법은 링크·체크박스가 쓰는 것과 같다:
@@ -406,9 +419,13 @@ export function CardSurface({
                   event.stopPropagation();
                   chip.onTap?.();
                 }}
-                className={`${CHIP_NEUTRAL} hover:bg-line`}
+                className={`${FACT_CLASS} hover:text-ink`}
               >
-                <Icon name={chip.icon} size={16} />
+                <Icon
+                  name={chip.icon}
+                  size={16}
+                  className={chip.tone === 'money' ? '' : 'text-ink-faint'}
+                />
                 <span className="truncate">{chip.text}</span>
               </button>
             ) : (
@@ -416,15 +433,19 @@ export function CardSurface({
                 key={chip.key}
                 title={chip.title}
                 data-testid={`card-chip-${chip.key}`}
-                className={chip.tone === 'money' ? CHIP_MONEY : CHIP_NEUTRAL}
+                className={chip.tone === 'money' ? CHIP_MONEY : FACT_CLASS}
               >
-                <Icon name={chip.icon} size={16} />
+                <Icon
+                  name={chip.icon}
+                  size={16}
+                  className={chip.tone === 'money' ? '' : 'text-ink-faint'}
+                />
                 <span className="truncate">{chip.text}</span>
               </span>
             ),
           )}
           {folded > 0 ? (
-            <span title={foldedTitle} className={CHIP_NEUTRAL}>
+            <span title={foldedTitle} className={FACT_CLASS}>
               ＋{folded}
             </span>
           ) : null}

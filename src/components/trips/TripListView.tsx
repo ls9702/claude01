@@ -196,8 +196,8 @@ export default function TripListView() {
           {/* The card spans the page; its *contents* do not. An invitation set
               in a 1200px-wide measure reads as a banner (M9 §4.1-4). */}
           <div className="mx-auto flex max-w-[36rem] flex-col items-center gap-3">
-            <span aria-hidden="true" style={{ fontSize: 32, lineHeight: 1 }}>
-              🧳
+            <span className="grid h-12 w-12 place-items-center rounded-md bg-inverse text-surface">
+              <Icon name="luggage" size={24} />
             </span>
             <p className="text-title text-ink">첫 여행을 만들어보세요</p>
             <p className="mx-auto max-w-[22rem] text-label font-normal text-ink-muted">
@@ -228,10 +228,10 @@ export default function TripListView() {
             // 언제 · 어디 — one third-rank line, joined by interpuncts, never a
             // second row of its own (M9 §4.1-3).
             const where = trip.destination
-              ? `📍 ${shortPlace(
+              ? shortPlace(
                   trip.destination.address ??
                     formatLatLng(trip.destination.lat, trip.destination.lng),
-                )}`
+                )
               : '';
             const secondary =
               [periods[trip.id] ?? trip.currency, where].filter(Boolean).join(' · ');

@@ -14,8 +14,10 @@
  * the project's life.
  *
  * `maskable-512x512.png` is a separate drawing rather than a crop: Android
- * masks the icon down to a circle inscribed in the middle 80%, so the plane is
- * shrunk to ~58% and the background bleeds to all four edges.
+ * masks the icon down to a circle inscribed in the middle 80%, so the suitcase
+ * is shrunk to fit and the background bleeds to all four edges.
+ *
+ * `CHROMIUM_PATH` points it at another Chromium when Playwright's own is absent.
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -37,14 +39,14 @@ const TARGETS = [
 
 /**
  * Rebuilds the source SVG as a full-bleed maskable variant: square background,
- * plane scaled about the centre so it sits inside Android's safe zone.
+ * suitcase scaled about the centre so it sits inside Android's safe zone.
  */
 function toMaskable(svg) {
-  const SAFE = 0.58;
+  const SAFE = 0.85;
   const offset = (512 * (1 - SAFE)) / 2;
   return svg
     .replace(/rx="112" ry="112"/, 'rx="0" ry="0"')
-    .replace(/<path/, `<g transform="translate(${offset} ${offset}) scale(${SAFE})"><path`)
+    .replace(/<g /, `<g transform="translate(${offset} ${offset}) scale(${SAFE})"><g `)
     .replace(/<\/svg>/, '</g></svg>');
 }
 
@@ -52,7 +54,7 @@ async function main() {
   const svg = await readFile(SOURCE, 'utf8');
   await mkdir(ICONS_DIR, { recursive: true });
 
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   try {
     for (const { file, size, maskable } of TARGETS) {
       const markup = maskable ? toMaskable(svg) : svg;

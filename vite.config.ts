@@ -68,6 +68,7 @@ export default defineConfig({
           /ai\.php/,
           /image\.php/,
           /bootstrap-config\.json/,
+          /\/licenses\//,
         ],
         cleanupOutdatedCaches: true,
         runtimeCaching: [

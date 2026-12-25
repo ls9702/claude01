@@ -317,7 +317,7 @@ export default function SpendSummaryBar({
                       data-spent={spent}
                       className="flex items-center gap-2 px-3 py-2 text-label text-ink"
                     >
-                      <EmojiIcon emoji={column.icon} />
+                      <EmojiIcon emoji={column.icon} color={column.color} />
                       <span
                         aria-hidden="true"
                         className={`h-2 w-2 shrink-0 rounded-full ${colorClasses(column.color).dot}`}
