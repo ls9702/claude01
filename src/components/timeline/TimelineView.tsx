@@ -1089,7 +1089,7 @@ export default function TimelineView() {
               //
               // 위아래 틈은 3px씩이다(아래는 그리드의 윗줄 1px까지) — 요약 바에도
               // 그리드에도 붙지 않으면서, 그리드는 여전히 190px 안에서 시작한다.
-              className="mx-4 mb-0.5 mt-[3px] flex min-h-10 shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-1 py-px shadow-raise"
+              className="mx-4 mb-0.5 mt-[3px] flex min-h-10 shrink-0 items-center gap-1 rounded-md border border-line bg-surface py-px shadow-raise"
             >
               <button
                 type="button"
@@ -1107,7 +1107,7 @@ export default function TimelineView() {
 
               {/* 이름과 날짜는 위아래로 쌓는다 — 데스크톱의 일자 머리글과 같은 모양이다.
                   옆으로 세우면 360px에서 둘 다 잘리고, 글자를 키우면 이름이 통째로
-                  사라진다. 그래도 모자라면 칩 묶음이 아랫줄로 내려간다. */}
+                  사라진다. 날짜 한 줄(3.75rem)이 안 남으면 칩 묶음이 아랫줄로 간다. */}
               <div className="-mx-1 flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
                 <div className="min-w-0 flex-[1_1_3.75rem]">
                   <p
