@@ -3,6 +3,7 @@ import type { GeoPoint, Trip } from '../../types/models';
 import { formatLatLng, shortPlace } from '../../utils/geo';
 import { CURRENCIES } from '../../utils/money';
 import PlaceSearch from '../map/PlaceSearch';
+import Select from '../common/Select';
 import Sheet from '../common/Sheet';
 import Icon from '../common/Icon';
 import { useSubmitLock } from '../common/useSubmitLock';
@@ -12,6 +13,7 @@ import {
   INPUT_CLASS,
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
+  READONLY_FIELD_CLASS,
   SECONDARY_BUTTON_CLASS,
   withoutMarginTop,
 } from '../common/formStyles';
@@ -151,7 +153,7 @@ export default function TripFormDialog({ trip, onSubmit, onClose }: TripFormDial
             data-lat={destination?.lat}
             data-lng={destination?.lng}
             title={destination?.address ?? ''}
-            className={`mt-2 break-words rounded-md bg-sunken px-3 py-2 text-label font-normal ${
+            className={`${READONLY_FIELD_CLASS} ${
               destination ? 'text-ink' : 'text-ink-faint'
             }`}
           >
@@ -190,19 +192,19 @@ export default function TripFormDialog({ trip, onSubmit, onClose }: TripFormDial
           <label className={LABEL_CLASS} htmlFor="trip-currency">
             예산 통화
           </label>
-          <select
+          <Select
             id="trip-currency"
             data-testid="trip-currency-select"
             value={currency}
             onChange={(event) => changeCurrency(event.target.value)}
-            className={INPUT_CLASS}
+            className="mt-2"
           >
             {CURRENCIES.map((option) => (
               <option key={option.code} value={option.code}>
                 {option.label}
               </option>
             ))}
-          </select>
+          </Select>
           <p className="mt-2 text-micro font-normal text-ink-faint">
             카드 예산을 이 통화로 표시해요.
           </p>
@@ -215,7 +217,7 @@ export default function TripFormDialog({ trip, onSubmit, onClose }: TripFormDial
             aria-expanded={localOpen}
             data-open={localOpen ? 'true' : 'false'}
             onClick={() => setLocalOpen((open) => !open)}
-            className="flex h-11 w-full items-center justify-between gap-2 px-3 text-left"
+            className="flex h-11 w-full items-center justify-between gap-2 px-3 text-left lg:h-9"
           >
             <span className="text-label font-semibold text-ink">현지 통화 (선택)</span>
             <span className="flex items-center gap-1 text-label font-normal text-ink-muted">
@@ -226,12 +228,11 @@ export default function TripFormDialog({ trip, onSubmit, onClose }: TripFormDial
 
           {localOpen ? (
             <div className="space-y-2 border-t border-line px-3 pb-3 pt-2">
-              <select
+              <Select
                 data-testid="trip-local-currency-select"
                 aria-label="현지 통화"
                 value={localCurrency}
                 onChange={(event) => setLocalCurrency(event.target.value)}
-                className={withoutMarginTop(INPUT_CLASS)}
               >
                 <option value="">사용 안 함</option>
                 {CURRENCIES.filter((option) => option.code !== currency).map((option) => (
@@ -239,7 +240,7 @@ export default function TripFormDialog({ trip, onSubmit, onClose }: TripFormDial
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </Select>
 
               <input
                 data-testid="trip-local-rate-input"

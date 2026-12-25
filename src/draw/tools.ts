@@ -149,7 +149,7 @@ export const DRAW_PALETTE: readonly { value: string; label: string }[] = [
 ];
 
 /** 「최근 색」이 기억하는 개수 — 한 줄에 들어가는 만큼. */
-export const DRAW_RECENT_COLORS = 8;
+export const DRAW_RECENT_COLORS = 7;
 
 /* ── 격자·종이 (M53-2, #5) ──────────────────────────── */
 

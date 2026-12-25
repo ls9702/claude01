@@ -2,6 +2,13 @@ import { COLORS, COLOR_TOKENS, type ColorToken } from '../../utils/colors';
 import { EmojiIcon } from '../common/Icon';
 import { INPUT_CLASS, LABEL_CLASS } from '../common/formStyles';
 
+/**
+ * 아이콘 여덟, 색 여덟 — 네 칸 두 줄 아니면 여덟 칸 한 줄이다. 되는대로 접히게 두면
+ * 하나만 다음 줄로 떨어진다. 이 폼은 시트에도 보드 칸에도 서므로 화면이 아니라 제
+ * 폭을 묻는다.
+ */
+const PRESET_GRID = 'mt-2 grid w-fit grid-cols-4 gap-2 @md:grid-cols-8';
+
 /** Emojis offered as one-tap category icons. */
 export const ICON_PRESETS = ['📌', '🚗', '🍽️', '🏨', '🎡', '🛍️', '☕', '🎁'] as const;
 
@@ -29,7 +36,7 @@ export default function ColumnFields({
   autoFocus = false,
 }: ColumnFieldsProps) {
   return (
-    <div className="space-y-4">
+    <div className="@container space-y-4">
       <div>
         <label className={LABEL_CLASS} htmlFor={`${idPrefix}-name`}>
           카테고리 이름
@@ -47,7 +54,7 @@ export default function ColumnFields({
 
       <div>
         <span className={LABEL_CLASS}>아이콘</span>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className={PRESET_GRID}>
           {ICON_PRESETS.map((preset) => (
             <button
               key={preset}
@@ -60,7 +67,7 @@ export default function ColumnFields({
               className={[
                 'grid h-11 w-11 place-items-center rounded-md transition-colors duration-[140ms] ease-quick lg:h-9 lg:w-9',
                 icon === preset
-                  ? 'bg-surface ring-2 ring-ink'
+                  ? 'bg-surface ring-2 ring-inset ring-ink'
                   : 'bg-sunken hover:bg-line',
               ].join(' ')}
             >
@@ -76,7 +83,7 @@ export default function ColumnFields({
 
       <div>
         <span className={LABEL_CLASS}>색상</span>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className={PRESET_GRID}>
           {COLOR_TOKENS.map((token) => (
             <button
               key={token}
@@ -86,10 +93,11 @@ export default function ColumnFields({
               data-testid={`column-color-${token}`}
               onClick={() => onColorChange(token)}
               className={[
-                'h-8 w-8 rounded-full transition-transform duration-[140ms] ease-quick',
+                'h-11 w-11 rounded-full transition-transform duration-[140ms] ease-quick lg:h-9 lg:w-9',
                 COLORS[token].dot,
+                // 고른 표시는 원 **안쪽**에 그린다 — 밖으로 두르면 첫 칸이 줄 밖으로 나간다.
                 color === token
-                  ? 'scale-110 ring-2 ring-ink ring-offset-2 ring-offset-surface'
+                  ? 'border-2 border-ink shadow-[inset_0_0_0_2px_var(--color-surface)]'
                   : 'hover:scale-105',
               ].join(' ')}
             />

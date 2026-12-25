@@ -77,7 +77,7 @@ describe('SEED_COLUMNS', () => {
     // 맨 뒤 — 앞의 다섯 자리는 M0부터의 그 자리 그대로다.
     expect(columnsOf(tripId).map((column) => column.name)).toEqual([
       '이동수단',
-      '할일',
+      '할 일',
       '식사',
       '숙소',
       '볼거리',

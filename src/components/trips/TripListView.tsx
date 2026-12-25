@@ -13,7 +13,14 @@ import Icon from '../common/Icon';
 import PatchNotesButton from '../common/PatchNotesButton';
 import PhotoArchiveButton from '../common/PhotoArchiveButton';
 import SyncStatusChip from '../common/SyncStatusChip';
-import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../common/formStyles';
+import {
+  PAGE_ACTIONS_CLASS,
+  PAGE_HEADER_CLASS,
+  PAGE_SUBTITLE_CLASS,
+  PAGE_TITLE_CLASS,
+  PRIMARY_BUTTON_CLASS,
+  SECONDARY_BUTTON_CLASS,
+} from '../common/formStyles';
 import TripFormDialog, { type TripFormValues } from './TripFormDialog';
 import TripRecapSheet from './TripRecapSheet';
 
@@ -146,24 +153,16 @@ export default function TripListView() {
     <section
       data-testid="view-trips"
       aria-labelledby="view-trips-title"
-      className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-8 pt-6 lg:max-w-5xl"
+      className="shrink-0 pb-8"
     >
-      {/* The button lines up with the h1's cap height, not with the middle of
-          the two-line block beside it (M9 §4.1-5). */}
-      <header className="mb-6 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1
-            id="view-trips-title"
-            // 제목은 줄바꿈되지 않는다 (M18 §1).
-            className="shrink-0 whitespace-nowrap text-display text-ink"
-          >
-            여행
-          </h1>
-          <p className="mt-1 text-label text-ink-muted">
-            {hasTrips ? `${trips.length}개의 여행` : '아직 만든 여행이 없어요'}
-          </p>
-        </div>
-        <div className="mt-1 flex shrink-0 items-center gap-2">
+      <header className={PAGE_HEADER_CLASS}>
+        <h1 id="view-trips-title" className={PAGE_TITLE_CLASS}>
+          여행
+        </h1>
+        <p className={PAGE_SUBTITLE_CLASS}>
+          {hasTrips ? `${trips.length}개의 여행` : '아직 만든 여행이 없어요'}
+        </p>
+        <div className={PAGE_ACTIONS_CLASS}>
           {/* 새 소식은 동기화 점과 같은 자리에 산다 (M40). 일정 탭은 그 줄이
               이미 좁아 이 버튼을 달지 않으므로, 가장 한산한 이 화면이 배지가
               언제나 닿는 곳이다. */}
@@ -191,7 +190,7 @@ export default function TripListView() {
       {!hasTrips ? (
         <div
           data-testid="trips-empty"
-          className="rounded-lg bg-surface px-6 py-12 text-center shadow-raise"
+          className="mx-4 rounded-lg bg-surface px-6 py-12 text-center shadow-raise"
         >
           {/* The card spans the page; its *contents* do not. An invitation set
               in a 1200px-wide measure reads as a banner (M9 §4.1-4). */}
@@ -201,7 +200,7 @@ export default function TripListView() {
             </span>
             <p className="text-title text-ink">첫 여행을 만들어보세요</p>
             <p className="mx-auto max-w-[22rem] text-label font-normal text-ink-muted">
-              여행을 만들면 이동수단 · 할일 · 식사 · 숙소 · 볼거리 카테고리가 담긴 보드가 함께
+              여행을 만들면 이동수단 · 할 일 · 식사 · 숙소 · 볼거리 카테고리가 담긴 보드가 함께
               생겨요.
             </p>
             <button
@@ -216,13 +215,13 @@ export default function TripListView() {
           </div>
         </div>
       ) : (
-        // Two columns is the ceiling: a third made every card too narrow for
-        // the title it exists to show (M9 §4.1-2).
+        // 한 줄에 몇 장이 서는지는 카드 폭(28rem)이 정한다: 그보다 좁으면 제목이
+        // 잘리고 (M9 §4.1-2), 페이지 폭을 묶으면 이 탭만 왼쪽 끝이 달라진다.
         // `grid-cols-1` is not decoration: the default single `auto` track is
         // sized by its content, so one long unbreakable title widened the track
         // — and with it the page — past the viewport. `minmax(0, 1fr)` tracks
         // (what `grid-cols-*` emits) can never do that.
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-4 px-4 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(28rem,1fr))]">
           {trips.map((trip) => {
             const count = counts[trip.id] ?? { columns: 0, cards: 0 };
             // 언제 · 어디 — one third-rank line, joined by interpuncts, never a
@@ -267,7 +266,9 @@ export default function TripListView() {
                   </p>
                 </button>
 
-                <div className="absolute right-3 top-3 flex gap-1">
+                {/* 제목 줄과 같은 높이의 상자(위 테두리 1 + 여백 16) — 글자 크기가 바뀌어도
+                    아이콘은 제목의 가운데에 선다. */}
+                <div className="absolute right-3 top-[17px] flex h-[1lh] items-center gap-1 text-title">
                   <button
                     type="button"
                     data-testid="trip-recap-open"

@@ -48,7 +48,7 @@ export default function SpendChip({
   const spentLine = `지출 ${formatBudget(totals.spent, currency)}`;
 
   return (
-    <div ref={rootRef} className={`relative shrink-0 ${className}`}>
+    <div ref={rootRef} className={`relative flex shrink-0 ${className}`}>
       <button
         type="button"
         data-testid={testId}

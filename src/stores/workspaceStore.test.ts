@@ -47,7 +47,7 @@ describe('addTrip', () => {
     const columns = trip.columnOrder.map((id) => ws().columns[id]);
     expect(columns.map((c) => c.name)).toEqual([
       '이동수단',
-      '할일',
+      '할 일',
       '식사',
       '숙소',
       '볼거리',
@@ -66,7 +66,7 @@ describe('addTrip', () => {
     expect(columns.map((c) => c.name)).toEqual(SEED_COLUMNS.map((s) => s.name));
   });
 
-  it('seeds 할일 as a checklist category and nothing else (M29)', () => {
+  it('seeds 할 일 as a checklist category and nothing else (M29)', () => {
     const tripId = store().addTrip('오사카');
     const columns = ws().trips[tripId].columnOrder.map((id) => ws().columns[id]);
 
@@ -79,8 +79,8 @@ describe('addTrip', () => {
       undefined,
     ]);
     // A plain column carries **no** key — the shape every pre-M29 device reads.
-    expect(columns.filter((c) => 'todo' in c).map((c) => c.name)).toEqual(['할일']);
-    expect(SEED_COLUMNS.filter((s) => s.todo).map((s) => s.name)).toEqual(['할일']);
+    expect(columns.filter((c) => 'todo' in c).map((c) => c.name)).toEqual(['할 일']);
+    expect(SEED_COLUMNS.filter((s) => s.todo).map((s) => s.name)).toEqual(['할 일']);
   });
 
   it('marks the store dirty and honours a custom currency', () => {

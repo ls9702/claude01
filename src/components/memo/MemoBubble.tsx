@@ -160,7 +160,8 @@ export default function MemoBubble({ memo, own, onDelete }: MemoBubbleProps) {
   useEffect(() => cancelPress, []);
 
   const bubbleClass = [
-    'w-fit max-w-[16rem] rounded-lg px-3 py-2 text-label font-normal sm:max-w-md',
+    // 한 줄짜리는 36px이다 — 곁의 시각·아바타·⋯이 이 높이의 가운데에 선다.
+    'w-fit max-w-[16rem] rounded-lg px-3 py-2 text-label leading-5 font-normal sm:max-w-md',
     // 메뉴가 있는 말풍선은 `select-none`이다 — 길게 누르면 브라우저의 글자
     // 선택이 아니라 **우리 메뉴**가 떠야 하니까(M55부터는 상대의 말풍선도).
     hasMenu ? 'select-none' : '',
@@ -180,7 +181,9 @@ export default function MemoBubble({ memo, own, onDelete }: MemoBubbleProps) {
       className={`flex items-end gap-1.5 ${own ? 'justify-end' : 'justify-start'}`}
     >
       {own ? null : isProfileId(memo.by) ? (
-        <Avatar id={memo.by} size="sm" className="mb-5" />
+        <span className="flex h-9 items-center">
+          <Avatar id={memo.by} size="sm" />
+        </span>
       ) : (
         // Keeps the bubbles of a nameless message on the same left rail as
         // everyone else's, without inventing a third identity for it.
@@ -194,8 +197,9 @@ export default function MemoBubble({ memo, own, onDelete }: MemoBubbleProps) {
           </span>
         )}
 
-        {/* Bubble, timestamp and ⋯ on one baseline. Reversed for my own line so
-            the stamp always sits on the *inside* edge, the way a chat reads. */}
+        {/* Bubble, timestamp and ⋯ on one line — the last one of a long
+            message. Reversed for my own line so the stamp always sits on the
+            *inside* edge, the way a chat reads. */}
         <div className={`flex items-end gap-1 ${own ? 'flex-row-reverse' : ''}`}>
           <div
             ref={bubbleRef}
@@ -253,7 +257,7 @@ export default function MemoBubble({ memo, own, onDelete }: MemoBubbleProps) {
           {removed ? null : (
             <span
               data-testid="memo-msg-time"
-              className="shrink-0 pb-0.5 text-micro font-normal tabular-nums text-ink-faint"
+              className="shrink-0 text-micro leading-9 font-normal tabular-nums text-ink-faint"
             >
               {memoClock(memo.createdAt)}
             </span>
@@ -270,7 +274,8 @@ export default function MemoBubble({ memo, own, onDelete }: MemoBubbleProps) {
               aria-expanded={menuOpen}
               onClick={() => setMenuAnchor((open) => (open ? null : buttonRef.current))}
               // 44px on a phone, M9's smaller square on a mouse-driven desktop.
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-faint transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink lg:h-8 lg:w-8"
+              // 어느 쪽이든 줄에서 차지하는 높이는 36px이라 시각과 나란히 선다.
+              className="-my-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-faint transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink lg:my-0 lg:h-9 lg:w-8"
             >
               <Icon name="more" size={16} />
             </button>

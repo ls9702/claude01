@@ -167,7 +167,7 @@ export default function SpendSummaryBar({
       // `sticky top-0` for the day the grid becomes the page scroller; as a
       // `shrink-0` flex row it is already pinned in today's layout. Both cost
       // nothing, and neither can slide away.
-      className="sticky top-0 z-30 flex h-10 shrink-0 items-center gap-2 border-b border-line bg-surface px-3"
+      className="sticky top-0 z-30 flex h-10 shrink-0 items-center gap-2 border-b border-line bg-surface px-4"
     >
       {/* The half that gives way first (B5).
           320px에 두 통화·일자·버튼이 다 들어가지는 않는다. 줄어드는 쪽은 이
@@ -259,7 +259,7 @@ export default function SpendSummaryBar({
           data-testid="spend-summary-cats-open"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-micro text-ink-muted transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink"
+          className="-mr-2 inline-flex h-8 items-center gap-1 rounded-full px-2 text-micro text-ink-muted transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink"
         >
           카테고리별
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />

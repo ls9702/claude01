@@ -74,7 +74,7 @@ export default function TabBar() {
       {/* 여섯 칸 (M52a). `lg` 아래에서는 균등 격자라 한 칸이 화면 폭의 1/6이고,
           가장 긴 「드로우」(33px)도 320px 화면의 한 칸(53px)에 들어간다. 활자는
           여섯이 모두 같다 — 하나만 작으면 그 칸만 아래로 처져 보인다. */}
-      <div className="mx-auto grid max-w-3xl grid-cols-6 lg:flex lg:h-14 lg:max-w-5xl lg:items-center lg:gap-1 lg:px-6">
+      <div className="mx-auto grid max-w-3xl grid-cols-6 lg:flex lg:h-14 lg:max-w-none lg:items-center lg:gap-1 lg:px-4">
         <span className="hidden select-none pr-4 text-title text-ink lg:block">Trip Board</span>
 
         {TAB_IDS.map((tab) => {
@@ -112,7 +112,7 @@ export default function TabBar() {
                   data-testid="memo-tab-badge"
                   data-count={unread}
                   title={`안 읽은 메모 ${unread}개`}
-                  className={`${UNREAD_BADGE_CLASS} absolute left-[calc(50%+0.375rem)] top-1.5 lg:static lg:ml-0.5`}
+                  className={`${UNREAD_BADGE_CLASS} absolute left-[calc(50%+0.375rem)] top-1.5 lg:static`}
                 >
                   {unread > 9 ? '9+' : unread}
                 </span>

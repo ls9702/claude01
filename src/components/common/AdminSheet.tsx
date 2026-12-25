@@ -30,11 +30,13 @@ import Sheet from './Sheet';
 import {
   BTN_SIZE_SM,
   CHIP_NEUTRAL,
+  INLINE_INPUT_CLASS,
   INPUT_CLASS,
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
   SECTION_TITLE_CLASS,
+  TEXTAREA_CLASS,
   withBtnSize,
 } from './formStyles';
 
@@ -296,7 +298,7 @@ function SessionRow({
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
                 placeholder={session.id}
-                className={INPUT_CLASS}
+                className={`${INLINE_INPUT_CLASS} min-w-0 flex-1`}
               />
               <button
                 type="button"
@@ -326,7 +328,7 @@ function SessionRow({
                     }))
                   }
                   placeholder={PROFILES[id].label}
-                  className={INPUT_CLASS}
+                  className={`${INLINE_INPUT_CLASS} min-w-0 flex-1`}
                 />
                 <input
                   data-testid={`admin-profile-avatar-${id}`}
@@ -338,7 +340,7 @@ function SessionRow({
                     }))
                   }
                   placeholder="🙂"
-                  className={`${INPUT_CLASS} w-16 shrink-0 text-center`}
+                  className={`${INLINE_INPUT_CLASS} w-16 shrink-0 text-center`}
                 />
               </div>
             ))}
@@ -702,7 +704,7 @@ export default function AdminSheet({ onClose }: { onClose: () => void }) {
             onChange={(event) => setNoticeText(event.target.value)}
             rows={2}
             placeholder="모든 화면 위에 한 줄로 떠요"
-            className={`${INPUT_CLASS} mt-2 h-auto py-2`}
+            className={TEXTAREA_CLASS}
           />
           <div className="mt-2 flex gap-2">
             <button
@@ -755,7 +757,7 @@ export default function AdminSheet({ onClose }: { onClose: () => void }) {
               placeholder="2026-11-osaka"
               autoComplete="off"
               spellCheck={false}
-              className={INPUT_CLASS}
+              className={`${INLINE_INPUT_CLASS} min-w-0 flex-1`}
             />
             <button
               type="button"

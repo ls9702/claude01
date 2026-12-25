@@ -28,6 +28,10 @@ import PatchNotesButton from '../common/PatchNotesButton';
 import SyncStatusChip from '../common/SyncStatusChip';
 import {
   BTN_SIZE_SM,
+  PAGE_ACTIONS_CLASS,
+  PAGE_HEADER_CLASS,
+  PAGE_SUBTITLE_CLASS,
+  PAGE_TITLE_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
   withBtnSize,
@@ -304,12 +308,8 @@ export default function BoardView() {
           여행 3박4일」이 390px에서 「오사카 봄 여행 3…」로 잘리고, 정작 그 오른쪽
           (AI 버튼들 **아래**)은 비어 있었다. 두 줄을 격자로 세워 이름 줄이 폭 전체를
           쓰게 한다 — 첫 줄의 배치는 그대로다. */}
-      <header className="grid grid-cols-[auto_1fr] items-center gap-x-3 px-4 pb-4 pt-6">
-        <h1
-          id="view-board-title"
-          // 제목은 줄바꿈되지 않는다 (M18 §1) — 좁아지면 옆의 버튼이 양보한다.
-          className="shrink-0 whitespace-nowrap text-display text-ink"
-        >
+      <header className={PAGE_HEADER_CLASS}>
+        <h1 id="view-board-title" className={PAGE_TITLE_CLASS}>
           보드
         </h1>
         {/* M51 — `shrink-0` 한 줄에서 **줄바꿈되는** 묶음으로 바뀌었다.
@@ -322,7 +322,7 @@ export default function BoardView() {
             나란히 서서 어느 쪽이 무엇인지 읽히지 않고, 아예 빼면 그 기능의
             **유일한** 문이 닫힌다. 줄이 모자라면 한 줄 더 쓰는 쪽이 정직하다 —
             320px에서만, 36px만. */}
-        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <div className={PAGE_ACTIONS_CLASS}>
           {aiOn ? (
             <button
               type="button"
@@ -339,10 +339,7 @@ export default function BoardView() {
           {isDesktop ? null : <AiAskButton />}
           {isDesktop ? null : <SyncStatusChip variant="dot" />}
         </div>
-        <p
-          data-testid="board-trip-title"
-          className="col-span-2 mt-1 min-w-0 truncate text-label text-ink-muted"
-        >
+        <p data-testid="board-trip-title" className={PAGE_SUBTITLE_CLASS}>
           {trip.title}
         </p>
       </header>
@@ -366,7 +363,9 @@ export default function BoardView() {
             onScroll={measure}
             data-testid="board-scroller"
             data-overflow={reach.after ? 'true' : 'false'}
-            className="flex snap-x snap-mandatory items-stretch gap-4 overflow-x-auto px-4 pb-4 min-h-[calc(100dvh-13rem)] lg:min-h-[calc(100dvh-11rem)] lg:snap-none"
+            // 끄는 동안에는 걸림을 푼다: 가장자리 자동 스크롤이 1px 움직일 때마다 다음
+            // 칸으로 튀어, 카드를 원하는 칸 위에 세울 수 없었다.
+            className={`flex ${draggingId ? 'snap-none' : 'snap-x snap-mandatory scroll-pl-4'} items-stretch gap-4 overflow-x-auto px-4 pb-4 min-h-[calc(100dvh-13rem)] lg:min-h-[calc(100dvh-11rem)] lg:snap-none`}
           >
             {columns.map((column) => (
               <BoardColumnView

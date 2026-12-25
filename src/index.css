@@ -329,15 +329,25 @@ textarea {
   pointer-events: none;
 }
 
+/* 좁은 화면에서는 지도 위에 떠 있는 우리 버튼들도 같이 비켜선다 — 팝업이 지도
+   폭을 거의 다 써서 글자가 버튼에 덮인다. */
+@media (width < 64rem) {
+  .leaflet-container:has(.leaflet-popup) ~ .tb-map-control {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 .leaflet-control-zoom {
   transition: opacity var(--dur-quick) var(--ease-quick);
-  margin: 12px !important;
+  margin: 10px !important;
   border: 0 !important;
   box-shadow: none !important;
 }
 
+/* 폭과 여백은 바로 아래 「내 위치」 버튼(44px · 오른쪽 10px)과 한 줄이다. */
 .leaflet-control-zoom a {
-  width: 36px !important;
+  width: 44px !important;
   height: 36px !important;
   line-height: 34px !important;
   border: 1px solid var(--color-line) !important;
@@ -358,6 +368,29 @@ textarea {
 .leaflet-popup-content-wrapper {
   border-radius: var(--radius-lg) !important;
   box-shadow: var(--shadow-float) !important;
+}
+
+/* 네 변 같은 여백. Leaflet은 ✕ 자리로 오른쪽만 넓혀 두는데, 그러면 아래의 버튼들이
+   왼쪽으로 치우친다 — ✕는 제목 줄이 비켜 준다(`map-popup`). */
+.leaflet-popup-content {
+  margin: 16px !important;
+}
+
+/* Leaflet은 팝업 안의 문단에 1.3em 여백을, 링크에 파란색을 준다 — 우리 것으로 되돌린다. */
+.leaflet-container .leaflet-popup-content p {
+  margin: revert-layer;
+}
+
+.leaflet-container .leaflet-popup-content a {
+  color: revert-layer;
+}
+
+.leaflet-popup-close-button {
+  top: 7px !important;
+  right: 0 !important;
+  width: 44px !important;
+  height: 44px !important;
+  line-height: 44px !important;
 }
 
 .leaflet-container {

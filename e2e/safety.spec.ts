@@ -134,12 +134,12 @@ test('카드와 카테고리 삭제도 같은 토스트로 되돌린다', async 
   await page.getByTestId('confirm-accept').click();
 
   await expect(page.getByTestId('board-column')).toHaveCount(5);
-  await expect(page.getByTestId('undo-message')).toHaveText('카테고리 「할일」 삭제됨');
+  await expect(page.getByTestId('undo-message')).toHaveText('카테고리 「할 일」 삭제됨');
   await page.getByTestId('undo-action').click();
 
   const columns = page.getByTestId('board-column');
   await expect(columns).toHaveCount(6);
-  await expect(columns.nth(1)).toContainText('할일');
+  await expect(columns.nth(1)).toContainText('할 일');
   await expect(columns.nth(1)).toContainText('유심 사기');
   await expect(columns.nth(0).getByTestId('board-card')).toHaveCount(0);
 });

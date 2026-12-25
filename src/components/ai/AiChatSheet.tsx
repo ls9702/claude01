@@ -21,13 +21,12 @@ import Icon from '../common/Icon';
 import Sheet from '../common/Sheet';
 import {
   BTN_SIZE_SM,
+  COMPOSER_INPUT_CLASS,
   GHOST_BUTTON_CLASS,
   ICON_BUTTON_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
-  TEXTAREA_CLASS,
   withBtnSize,
-  withoutMarginTop,
 } from '../common/formStyles';
 import ChatBubble, { ChatText } from './ChatBubble';
 
@@ -352,7 +351,7 @@ export default function AiChatSheet({
               onChange={(event) => setText(event.target.value)}
               onKeyDown={onKeyDown}
               placeholder="비 오는 날 갈 만한 곳은?"
-              className={`${withoutMarginTop(TEXTAREA_CLASS)} min-h-11 flex-1 resize-none lg:min-h-9`}
+              className={COMPOSER_INPUT_CLASS}
             />
             {live !== null && chatId !== null ? (
               <button
@@ -478,7 +477,7 @@ export default function AiChatSheet({
             role="alert"
             className="flex items-start gap-2 text-label text-danger"
           >
-            <Icon name="alert" size={16} />
+            <Icon name="alert" size={16} className="mt-px" />
             {error}
           </p>
         ) : null}

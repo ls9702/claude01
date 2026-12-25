@@ -42,7 +42,8 @@ export default function AnchoredMenu({ anchor, onClose, testId, children }: Anch
       if (!panel || !anchor) return;
       const a = anchor.getBoundingClientRect();
       const p = panel.getBoundingClientRect();
-      const margin = 8;
+      // 화면 여백(px-4)과 같다 — 왼쪽 끝 탭의 메뉴가 그 탭보다 밖에서 시작하지 않는다.
+      const margin = 16;
       const gap = 4;
 
       // Right-aligned with the button, then pulled back inside the viewport.

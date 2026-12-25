@@ -222,7 +222,7 @@ test('체크리스트 칸이 둘이면 칸 이름이 붙고, 하나도 없으면
   await page.getByTestId('todo-open').click();
   await expect(page.getByTestId('todo-progress')).toHaveText('0/2');
   await expect(page.getByTestId('todo-group')).toHaveCount(2);
-  await expect(page.getByTestId('todo-group-name')).toHaveText(['할일', '준비물']);
+  await expect(page.getByTestId('todo-group-name')).toHaveText(['할 일', '준비물']);
 });
 
 /* ------------------------------------------------------------------ *
@@ -234,12 +234,13 @@ test('이름이 할 일인 옛 칸은 다음 로드에서 스스로 체크리스
   await addCard(page, 0, '공항버스');
 
   // 이름만 바꾼 칸에는 플래그가 붙지 않는다 — M29 이전 워크스페이스와 똑같은
-  // 모양이다. 그래서 이 칸이 곧 「옛 할일 칸」이다.
-  await editColumn(page, 0, { name: '할 일' });
+  // 모양이다. 그래서 이 칸이 곧 「옛 할 일 칸」이다. 새 여행에는 이미 「할 일」이라는
+  // 칸이 있으므로, 저장된 것이 이 칸인지 알 수 있게 다른 철자를 쓴다.
+  await editColumn(page, 0, { name: 'TODO' });
   const column = page.getByTestId('board-column').nth(0);
   await expect(column.getByTestId('card-done-toggle')).toHaveCount(0);
 
-  await waitForPersisted(page, '할 일');
+  await waitForPersisted(page, 'TODO');
   await page.reload();
   await expect(page.getByTestId('board-column')).toHaveCount(6);
   await expect(
@@ -251,7 +252,7 @@ test('사람이 직접 끈 칸은 이행이 되살리지 않는다', async ({ pa
   await createTrip(page, '고베 명시적끄기');
   await addCard(page, 1, '환전하기');
 
-  // 씨앗 「할일」 칸을 끈다 — 이름은 그대로 「할일」이다.
+  // 씨앗 「할 일」 칸을 끈다 — 이름은 그대로 「할 일」이다.
   await editColumn(page, 1, { todo: false });
   const column = page.getByTestId('board-column').nth(1);
   await expect(column.getByTestId('card-done-toggle')).toHaveCount(0);

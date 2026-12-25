@@ -12,6 +12,7 @@ import {
   formatDuration,
   formatTimeRange,
 } from '../../utils/time';
+import Select from '../common/Select';
 import Sheet from '../common/Sheet';
 import StepButton from '../common/StepButton';
 import Icon from '../common/Icon';
@@ -19,7 +20,6 @@ import { useSubmitLock } from '../common/useSubmitLock';
 import {
   CHIP_BUTTON,
   CHIP_SELECTED,
-  INPUT_CLASS,
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
@@ -184,7 +184,7 @@ export default function ScheduleSheet({ card, onClose }: ScheduleSheetProps) {
             <label className={LABEL_CLASS} htmlFor="schedule-sheet-select">
               일정표
             </label>
-            <select
+            <Select
               id="schedule-sheet-select"
               data-testid="schedule-sheet-select"
               value={activeSheet?.id ?? ''}
@@ -192,14 +192,14 @@ export default function ScheduleSheet({ card, onClose }: ScheduleSheetProps) {
                 setSheetId(event.target.value);
                 setDayId(undefined);
               }}
-              className={INPUT_CLASS}
+              className="mt-2"
             >
               {sheets.map((sheet) => (
                 <option key={sheet.id} value={sheet.id}>
                   {sheet.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         ) : null}
 

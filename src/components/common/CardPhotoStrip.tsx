@@ -187,7 +187,7 @@ export default function CardPhotoStrip({ cardId }: { cardId: Id }) {
           data-busy={busy ? 'true' : 'false'}
           aria-disabled={busy || full}
           className={[
-            'grid h-20 w-20 shrink-0 cursor-pointer place-items-center gap-1 rounded-md',
+            'grid h-20 w-20 shrink-0 cursor-pointer place-items-center content-center gap-1 rounded-md',
             'border border-dashed border-line text-micro font-normal',
             busy || full
               ? 'cursor-not-allowed text-ink-faint'

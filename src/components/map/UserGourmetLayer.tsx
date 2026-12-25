@@ -225,7 +225,7 @@ export function UserGourmetToggle({ state, top }: ToggleProps) {
       // 전체화면에서는 노치 아래로 (M50) — `--map-safe-top`은 지도 상자가 심는다.
       style={{ top: `calc(var(--map-safe-top, 0px) + ${top})` }}
       className={[
-        'absolute left-2.5 z-[1100] grid h-11 w-11 place-items-center',
+        'tb-map-control absolute left-2.5 z-[1100] grid h-11 w-11 place-items-center',
         'rounded-full border bg-surface/95 shadow-raise',
         'transition-colors duration-[140ms] ease-quick',
         state.active ? 'border-ink text-ink' : 'border-line text-ink-muted hover:text-ink',

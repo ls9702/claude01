@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-const SEED_COLUMN_NAMES = ['이동수단', '할일', '식사', '숙소', '볼거리', '맛집'];
+const SEED_COLUMN_NAMES = ['이동수단', '할 일', '식사', '숙소', '볼거리', '맛집'];
 
 /** Creates a trip from the 여행 tab and opens its board. */
 async function createTrip(page: Page, title: string): Promise<void> {

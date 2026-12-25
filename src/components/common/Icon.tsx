@@ -56,25 +56,31 @@ export default function Icon({ name, size = 20, className = '', label, filled }:
 export function EmojiIcon({
   emoji,
   color,
+  size = 20,
   className = '',
 }: {
   emoji: string;
   color?: string;
+  /** 16 inside a timeline block, where a 20px box is taller than its 11px line. */
+  size?: 16 | 20;
   className?: string;
 }) {
   const glyph = categoryGlyph(emoji);
+  const glyphPx = size === 16 ? 12 : 14;
   return (
     <span
       aria-hidden="true"
       style={{
-        fontSize: 13,
+        width: size,
+        height: size,
+        fontSize: glyphPx - 1,
         lineHeight: 1,
         ...(color && glyph ? { backgroundColor: colorHex(color), color: '#fff' } : {}),
       }}
-      className={`grid h-5 w-5 shrink-0 place-items-center rounded-xs bg-sunken text-ink-muted ${className}`}
+      className={`grid shrink-0 place-items-center rounded-xs bg-sunken text-ink-muted ${className}`}
     >
       {glyph ? (
-        <svg viewBox="0 0 256 256" width={14} height={14} fill="currentColor">
+        <svg viewBox="0 0 256 256" width={glyphPx} height={glyphPx} fill="currentColor">
           <path d={glyph} />
         </svg>
       ) : (
@@ -106,13 +112,45 @@ export function Emoji({ emoji, size = 16 }: { emoji: string; size?: number }) {
   );
 }
 
+const isFlightTitle = (title: string): boolean => title.trimStart().startsWith(FLIGHT_CARD_PREFIX);
+
+/**
+ * The sign in front of a card's title in a row: the column's icon, or the
+ * aeroplane for a flight. The same box either way, so every title in a list
+ * starts at the same x. Pair it with `<CardTitleText signed>`.
+ */
+export function CardSign({
+  title,
+  icon,
+  color,
+  size = 20,
+}: {
+  title: string;
+  icon: string;
+  color?: string;
+  size?: 16 | 20;
+}) {
+  if (!isFlightTitle(title)) return <EmojiIcon emoji={icon} color={color} size={size} />;
+  return (
+    <span
+      aria-hidden="true"
+      className="grid shrink-0 place-items-center"
+      style={{ width: size, height: size }}
+    >
+      <Icon name="airplane" size={16} filled />
+    </span>
+  );
+}
+
 /** A card title; the stored `✈️` prefix of a flight is drawn as an icon. */
-export function CardTitleText({ title }: { title: string }) {
+export function CardTitleText({ title, signed = false }: { title: string; signed?: boolean }) {
   const text = title.trimStart();
-  if (!text.startsWith(FLIGHT_CARD_PREFIX)) return <>{title}</>;
+  if (!isFlightTitle(title)) return <>{title}</>;
   return (
     <>
-      <Icon name="airplane" size={16} filled className="-mt-0.5 mr-1 inline-block align-middle" />
+      {signed ? null : (
+        <Icon name="airplane" size={16} filled className="-mt-0.5 mr-1 inline-block align-middle" />
+      )}
       <span className="sr-only">{FLIGHT_CARD_PREFIX} </span>
       {text.slice(FLIGHT_CARD_PREFIX.length).trimStart()}
     </>

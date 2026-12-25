@@ -144,7 +144,7 @@ export default function PlaceSearch({
         }}
         className="space-y-3"
       >
-        <div className="flex items-end gap-2 pt-2">
+        <div className="flex items-center gap-2 pt-2">
           <input
             data-testid="place-search-input"
             aria-label="장소 이름"

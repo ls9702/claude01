@@ -184,7 +184,7 @@ export interface SeedColumn {
  */
 export const SEED_COLUMNS: readonly SeedColumn[] = [
   { name: '이동수단', color: 'sky', icon: '🚗' },
-  { name: '할일', color: 'violet', icon: '📌', todo: true },
+  { name: '할 일', color: 'violet', icon: '📌', todo: true },
   { name: '식사', color: 'amber', icon: '🍽️' },
   // 숙소는 예산을 시트마다 한 번만 센다 (M31): 4박 예약 하나를 네 칸에 걸어도
   // 결제는 한 번이고, 배치 단위로 세면 40만원이 160만원이 된다.

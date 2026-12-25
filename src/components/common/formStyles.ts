@@ -53,6 +53,7 @@ const utility = (name: string) => new RegExp(`^(?:[\\w.-]+:)*${name}-`);
 const WIDTH = utility('w');
 const HEIGHT = utility('h');
 const PAD_X = utility('px');
+const PAD_Y = utility('py');
 const MARGIN_TOP = utility('mt');
 
 /** 폭은 호출부가 정한다 — 레시피의 `w-*`를 걷어낸다. */
@@ -68,10 +69,10 @@ export const withoutPadX = (recipe: string): string => overrideClasses(recipe, P
 export const withoutMarginTop = (recipe: string): string => overrideClasses(recipe, MARGIN_TOP);
 
 export const PRIMARY_BUTTON_CLASS =
-  `${BTN_BASE} ${BTN_SIZE} bg-inverse text-surface shadow-raise ` +
+  `${BTN_BASE} ${BTN_SIZE} border border-transparent bg-inverse text-surface shadow-raise ` +
   'hover:brightness-125 active:brightness-95 ' +
   'disabled:bg-sunken disabled:text-ink-faint disabled:shadow-none ' +
-  'disabled:border disabled:border-dashed disabled:border-line';
+  'disabled:border-dashed disabled:border-line';
 
 export const SECONDARY_BUTTON_CLASS =
   `${BTN_BASE} ${BTN_SIZE} border border-line bg-surface text-ink ` +
@@ -98,7 +99,7 @@ export const DANGER_SOLID_BUTTON_CLASS =
  * 만들 수 없다: 레시피의 `px-4`가 CSS 출력 순서로 이겨서 44px 버튼이 옆으로
  * 퍼졌다. 그래서 패딩을 *덧쓰지* 않고 걷어낸다.
  */
-export const SQUARE_BUTTON_CLASS = `${withoutPadX(SECONDARY_BUTTON_CLASS)} w-11 shrink-0`;
+export const SQUARE_BUTTON_CLASS = `${withoutPadX(SECONDARY_BUTTON_CLASS)} w-11 shrink-0 lg:w-9`;
 
 /**
  * 좁은 화면에서 라벨을 접고 정사각 아이콘으로 줄어드는 액션 버튼 (M18).
@@ -211,8 +212,9 @@ export const LABEL_CLASS = 'block text-label font-medium text-ink-muted';
  */
 export const SECTION_TITLE_CLASS = 'text-label font-semibold text-ink';
 
+/** 높이는 버튼과 같은 두 단이다 — 입력과 버튼은 늘 한 줄에 선다. */
 export const INPUT_CLASS =
-  'mt-2 h-11 w-full rounded-md border border-line bg-surface px-3 text-body text-ink ' +
+  'mt-2 h-11 w-full rounded-md border border-line bg-surface px-3 text-body text-ink lg:h-9 ' +
   'outline-none transition-colors duration-[140ms] ease-quick ' +
   'placeholder:text-ink-faint ' +
   'hover:border-line-strong focus:border-ink focus:ring-2 focus:ring-line ' +
@@ -223,6 +225,54 @@ export const TEXTAREA_CLASS = `${withoutHeight(INPUT_CLASS)} resize-none py-2`;
 
 /** 줄 안에 놓이는 입력 — 폭과 위 여백을 호출부가 정한다(지출 입력 행 등). */
 export const INLINE_INPUT_CLASS = withoutMarginTop(withoutWidth(INPUT_CLASS));
+
+/**
+ * 「보내기」 옆에서 한 줄로 시작해 자라는 입력 — 메모와 AI 대화.
+ *
+ * textarea는 글자를 세로 가운데에 놓지 않는다. 24px 줄에 위아래 여백과 테두리를
+ * 더한 합이 옆 버튼의 높이(44 / 36)와 정확히 같아야 한 줄일 때 나란히 선다.
+ */
+export const COMPOSER_INPUT_CLASS =
+  `${overrideClasses(withoutMarginTop(TEXTAREA_CLASS), PAD_Y)} ` +
+  'min-h-11 min-w-0 flex-1 py-[9px] leading-6 lg:min-h-9 lg:py-[5px]';
+
+/** 고칠 수 없는 값 한 칸(위치·목적지). 한 줄이면 입력칸과 높이가 같다. */
+export const READONLY_FIELD_CLASS =
+  'mt-2 break-words rounded-md bg-sunken px-3 py-3 text-label leading-5 font-normal lg:py-2';
+
+/* ── 화면 머리 ───────────────────────────────────────── */
+
+/**
+ * 여섯 탭이 함께 쓰는 화면 머리 — 첫 줄은 제목과 버튼, 둘째 줄은 부제.
+ *
+ * 첫 줄의 높이를 버튼 높이로 못 박는다: 버튼이 없는 탭에서도 제목이 같은 자리에
+ * 서고, 탭을 옮길 때 제목과 아이콘이 위아래로 튀지 않는다. 부제가 제 줄을 갖는
+ * 이유는 좁은 화면이다 — 버튼 옆에 두면 남는 폭으로 짜부라져 여러 줄이 된다.
+ */
+export const PAGE_HEADER_CLASS =
+  'grid shrink-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(2.75rem,auto)_auto] ' +
+  'items-center gap-x-3 px-4 pb-3 pt-2 ' +
+  'lg:grid-rows-[minmax(2.25rem,auto)_auto] lg:pb-4 lg:pt-5';
+
+/** 제목은 줄바꿈되지 않는다 (M18 §1) — 좁아지면 옆의 버튼이 양보한다. */
+export const PAGE_TITLE_CLASS = 'shrink-0 whitespace-nowrap text-display text-ink';
+
+export const PAGE_SUBTITLE_CLASS =
+  'col-span-2 row-start-2 -mt-1 min-w-0 truncate text-label text-ink-muted lg:mt-0';
+
+export const PAGE_ACTIONS_CLASS =
+  'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1 lg:gap-2';
+
+/**
+ * 화면 머리의 아이콘(사진 보관·새 소식·AI·나·동기화).
+ *
+ * 원은 36px이고 누르는 자리는 `::before`가 44px까지 넓힌다 — 일정 탭의 좁은 줄이
+ * 견디는 간격(40px)을 여섯 탭이 함께 쓰기 위해서다.
+ */
+export const PAGE_ICON_BUTTON_CLASS =
+  'relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-muted ' +
+  'transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink ' +
+  "before:absolute before:-inset-1 before:content-['']";
 
 /* ── 표면 ────────────────────────────────────────────── */
 export const CARD_SURFACE_CLASS = 'rounded-lg border border-line bg-surface shadow-raise';

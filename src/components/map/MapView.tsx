@@ -32,6 +32,10 @@ import {
   CHIP_MONEY,
   CHIP_NEUTRAL,
   DANGER_TEXT_BUTTON_CLASS,
+  PAGE_ACTIONS_CLASS,
+  PAGE_HEADER_CLASS,
+  PAGE_SUBTITLE_CLASS,
+  PAGE_TITLE_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
   withBtnSize,
@@ -290,6 +294,9 @@ function useOnline(): boolean {
   return online;
 }
 
+/** 줄 오른쪽 끝의 흐림(`.tb-strip-fade`)이 덮는 폭. */
+const STRIP_FADE_PX = 32;
+
 /**
  * A one-line chip strip that wears its right-hand fade only while it has more.
  *
@@ -297,8 +304,11 @@ function useOnline(): boolean {
  * measurement is a second place for the fade to go stale. The measure runs
  * after *every* render on purpose: chips appear and disappear with the trip's
  * days and sheets, and none of that goes through a scroll event.
+ *
+ * `active`는 지금 켜진 칩이다. 그것이 잘려 있거나 흐림 밑에 있으면 가운데로
+ * 데려온다 — 무엇을 골랐는지는 읽혀야 한다.
  */
-function useStripFade() {
+function useStripFade(active: string) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [overflow, setOverflow] = useState(false);
 
@@ -310,6 +320,17 @@ function useStripFade() {
   };
   useEffect(measure);
 
+  useEffect(() => {
+    const node = ref.current;
+    const chip = node?.querySelector('[aria-pressed="true"]');
+    if (!node || !chip) return;
+    const strip = node.getBoundingClientRect();
+    const box = chip.getBoundingClientRect();
+    if (box.left >= strip.left && box.right <= strip.right - STRIP_FADE_PX) return;
+    // `scrollIntoView`는 바깥 화면까지 끌고 가므로 이 줄의 `scrollLeft`만 옮긴다.
+    node.scrollLeft += box.left + box.width / 2 - (strip.left + strip.width / 2);
+  }, [active]);
+
   return { ref, overflow, measure };
 }
 
@@ -320,6 +341,9 @@ function useStripFade() {
  * 핀 효과가 매번 다시 돌아 마커를 지웠다 다시 붙인다.
  */
 const EMPTY_USER_SPOTS: never[] = [];
+
+/** 카테고리·표시·경로 — 가장 긴 이름에 맞춘 한 폭이라, 세 줄의 첫 칩이 같은 자리에서 시작한다. */
+const FILTER_LABEL = 'w-10 shrink-0 text-micro font-normal text-ink-muted';
 
 /** Which day(s) the route control is drawing: nothing, one day, or all. */
 type RouteSelection = { kind: 'off' } | { kind: 'day'; dayId: Id } | { kind: 'all' };
@@ -449,8 +473,8 @@ export default function MapView() {
   // 자세한 이유는 위 `googleFailed` 선언에 적어 두었다.
   useEffect(() => setGoogleFailed(false), [googleKey, routeSheetId]);
 
-  const scopeStrip = useStripFade();
-  const routeStrip = useStripFade();
+  const scopeStrip = useStripFade(scope);
+  const routeStrip = useStripFade(selection.kind === 'day' ? selection.dayId : selection.kind);
 
   const onSize = useCallback((next: { x: number; y: number }) => {
     setSize((current) => (current.x === next.x && current.y === next.y ? current : next));
@@ -894,25 +918,19 @@ export default function MapView() {
       // rather than a `calc(100dvh - 15rem)` guess (M9 §S6).
       className="flex min-h-0 flex-1 flex-col"
     >
-      <header className="flex shrink-0 items-center gap-3 px-4 pb-4 pt-6">
-        <div className="min-w-0">
-          <h1
-            id="view-map-title"
-            // 제목은 줄바꿈되지 않는다 (M18 §1).
-            className="shrink-0 whitespace-nowrap text-display text-ink"
-          >
-            지도
-          </h1>
-          <p data-testid="map-trip-title" className="mt-1 min-w-0 truncate text-label text-ink-muted">
-            {trip.title}
-          </p>
-        </div>
+      <header className={PAGE_HEADER_CLASS}>
+        <h1 id="view-map-title" className={PAGE_TITLE_CLASS}>
+          지도
+        </h1>
+        <p data-testid="map-trip-title" className={PAGE_SUBTITLE_CLASS}>
+          {trip.title}
+        </p>
         {isDesktop ? null : (
           // M18 §4 — 여기는 `<span className="ml-auto">` 하나였다. 안에 든
           // 프로필 칩과 동기화 점은 둘 다 `grid`(=블록)이라, inline 상자 안에서
           // 위아래로 쌓여 헤더가 두 줄이 됐다. 보드·일정 헤더는 처음부터 flex
           // 줄로 감싸고 있었고, 이 화면만 빠져 있었다.
-          <span className="ml-auto flex shrink-0 items-center gap-1">
+          <span className={PAGE_ACTIONS_CLASS}>
             <PatchNotesButton />
             <SyncStatusChip variant="dot" />
           </span>
@@ -925,12 +943,12 @@ export default function MapView() {
       {legendColumns.length > 0 ? (
         <div
           data-testid="map-legend"
-          className="flex shrink-0 flex-wrap items-center gap-2 px-4 pb-2"
+          className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 px-4 pb-2"
           role="group"
           aria-label="카테고리 필터"
         >
           {/* 표시·경로 줄과 같은 자리에 같은 활자로 — 세 줄이 한 벌로 읽힌다. */}
-          <span className="shrink-0 text-micro font-normal text-ink-muted">카테고리</span>
+          <span className={FILTER_LABEL}>카테고리</span>
           {legendColumns.map((column) => {
             const active = !mutedColumns.includes(column.id);
             return (
@@ -1010,7 +1028,7 @@ export default function MapView() {
             role="group"
             aria-label="표시 범위"
           >
-            <span className="shrink-0 text-micro font-normal text-ink-muted">표시</span>
+            <span className={FILTER_LABEL}>표시</span>
 
             <div className="relative shrink-0">
               <select
@@ -1095,7 +1113,7 @@ export default function MapView() {
             role="group"
             aria-label="일자별 경로"
           >
-            <span className="shrink-0 text-micro font-normal text-ink-muted">경로</span>
+            <span className={FILTER_LABEL}>경로</span>
 
             {/* One segmented control — 끔 · 전체 · 일차 — rather than a row of
                 chips that could each be missed. `전체` no longer toggles
@@ -1296,7 +1314,7 @@ export default function MapView() {
                   className="min-w-52 max-w-[17rem] space-y-3"
                 >
                   <div>
-                    <p className="text-title text-ink">{card.title}</p>
+                    <p className="pr-6 text-title text-ink">{card.title}</p>
                     {/* Full address in the tooltip, two lines on screen. */}
                     <p
                       title={card.location?.address ?? ''}
@@ -1438,6 +1456,8 @@ export default function MapView() {
                 : { top: '0.625rem' }
             }
             className={[
+              // 전체화면에서 나가는 문은 팝업이 열려 있어도 남는다.
+              fullscreen ? '' : 'tb-map-control',
               'absolute left-2.5 z-[1100] inline-flex h-11 shrink-0 items-center gap-1',
               'rounded-full border bg-surface/95 shadow-raise',
               'transition-colors duration-[140ms] ease-quick',
@@ -1465,7 +1485,7 @@ export default function MapView() {
           // 왼쪽 줄과 같은 노치 보정 (M50) — 오른쪽 줄도 같은 상자 안에 산다.
           style={{ top: 'calc(var(--map-safe-top, 0px) + 5.5rem)' }}
           className={[
-            'absolute right-2.5 z-[1100] grid h-11 w-11 place-items-center',
+            'tb-map-control absolute right-2.5 z-[1100] grid h-11 w-11 place-items-center',
             'rounded-full border bg-surface/95 shadow-raise',
             'transition-colors duration-[140ms] ease-quick',
             locating ? 'border-ink text-ink' : 'border-line text-ink-muted hover:text-ink',
@@ -1498,7 +1518,7 @@ export default function MapView() {
           <p
             data-testid="map-locate-error"
             style={{ top: 'calc(var(--map-safe-top, 0px) + 9.25rem)' }}
-            className="absolute right-2.5 z-[1100] max-w-[11rem] rounded-md bg-surface/95 px-2 py-1 text-right text-micro font-normal text-ink-muted shadow-raise"
+            className="tb-map-control absolute right-2.5 z-[1100] max-w-[11rem] rounded-md bg-surface/95 px-2 py-1 text-right text-micro font-normal text-ink-muted shadow-raise"
           >
             {myLocation.state.message}
           </p>

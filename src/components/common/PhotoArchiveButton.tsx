@@ -9,7 +9,7 @@ import {
 import { isConfigured } from '../../sync/settings';
 import Icon from './Icon';
 import Sheet from './Sheet';
-import { PRIMARY_BUTTON_CLASS } from './formStyles';
+import { PAGE_ICON_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from './formStyles';
 
 /**
  * 📤 사진 보관 (M46) — the originals go to the NAS, untouched.
@@ -165,7 +165,7 @@ export default function PhotoArchiveButton() {
         onClick={() => setOpen(true)}
         aria-label="사진 보관"
         title="사진 보관"
-        className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-muted transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink"
+        className={PAGE_ICON_BUTTON_CLASS}
       >
         <Icon name="upload" size={20} />
       </button>

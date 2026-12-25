@@ -74,6 +74,8 @@ export const GEO_DENIED_MESSAGE = '위치 권한이 꺼져 있어요';
 export const GEO_UNAVAILABLE_MESSAGE = '지금은 위치를 찾을 수 없어요';
 /** 오래 기다렸는데 답이 없다. */
 export const GEO_TIMEOUT_MESSAGE = '위치를 찾는 데 시간이 걸려요';
+/** 위의 한 줄이 떠 있는 시간. */
+const GEO_MESSAGE_MS = 5000;
 /** 이 브라우저에는 그 기능이 없다. */
 export const GEO_UNSUPPORTED_MESSAGE = '이 기기에서는 위치를 쓸 수 없어요';
 
@@ -233,6 +235,13 @@ export function useMyLocation(): MyLocation {
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
+
+  // 읽을 만큼 떠 있다가 스스로 물러난다 — 지도를 덮은 채 남아 있을 말이 아니다.
+  useEffect(() => {
+    if (state.message === null) return;
+    const timer = setTimeout(() => dispatch({ kind: 'stop' }), GEO_MESSAGE_MS);
+    return () => clearTimeout(timer);
+  }, [state.message]);
 
   const toggle = useCallback(() => dispatch({ kind: 'toggle' }), []);
 

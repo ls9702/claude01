@@ -4,14 +4,13 @@ import type { BoardColumn, Card, Id, Trip } from '../../types/models';
 import { todayIso } from '../../timeline/today';
 
 import {
-  FLIGHT_CARD_PREFIX,
   diffDaysIso,
   formatShortDate,
   isIsoDate,
 } from '../../utils/flights';
 import { formatBudget } from '../../utils/money';
 import { cardSpent, tripCardIds, tripSpend, unplacedSpend } from '../../utils/spend';
-import { EmojiIcon } from '../common/Icon';
+import { CardSign, CardTitleText, EmojiIcon } from '../common/Icon';
 import Sheet from '../common/Sheet';
 import { SECTION_TITLE_CLASS } from '../common/formStyles';
 
@@ -168,8 +167,10 @@ export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapS
         </p>
 
         <section className="rounded-lg bg-sunken px-4 py-4">
-          <div className="flex items-end justify-between gap-3">
-            <div>
+          {/* 두 칸이 같은 두 줄을 나눠 쓴다 — 금액의 글자 크기가 달라도 라벨은 라벨끼리,
+              금액은 금액끼리 한 선에 선다. */}
+          <div className="grid grid-cols-[auto_auto] grid-rows-[auto_auto] items-baseline justify-between gap-x-3">
+            <div className="row-span-2 grid grid-rows-subgrid items-baseline">
               <p className="text-micro text-ink-muted">총지출</p>
               <p
                 data-testid="recap-spent"
@@ -179,7 +180,7 @@ export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapS
                 {formatBudget(totals.spent, trip.currency)}
               </p>
             </div>
-            <div className="text-right">
+            <div className="row-span-2 grid grid-rows-subgrid items-baseline text-right">
               <p className="text-micro text-ink-muted">총예산</p>
               <p
                 data-testid="recap-budget"
@@ -264,16 +265,14 @@ export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapS
                       onClick={() => onOpenCard(card.id)}
                       // A ranking is a table of five, not five cards: one
                       // 44px row per line, told apart by a hairline (§4.6-3).
-                      className="flex h-11 w-full items-center gap-2 border-b border-line px-3 text-left transition-colors duration-[140ms] ease-quick hover:bg-sunken"
+                      className="flex h-11 w-full items-center gap-2 border-b border-line text-left transition-colors duration-[140ms] ease-quick hover:bg-sunken"
                     >
                       <span className="w-4 shrink-0 text-micro font-normal tabular-nums text-ink-faint">
                         {index + 1}
                       </span>
-                      {title.trimStart().startsWith(FLIGHT_CARD_PREFIX) ? null : (
-                        <EmojiIcon emoji={column?.icon ?? '📌'} color={column?.color} />
-                      )}
+                      <CardSign title={title} icon={column?.icon ?? '📌'} color={column?.color} />
                       <span className="min-w-0 flex-1 truncate text-label font-normal text-ink">
-                        {title}
+                        <CardTitleText title={title} signed />
                       </span>
                       <span className="shrink-0 text-label font-semibold tabular-nums text-ink">
                         {formatBudget(cardSpent(card), trip.currency)}

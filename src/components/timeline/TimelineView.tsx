@@ -56,6 +56,9 @@ import {
   COMPACT_ACTION_BUTTON_ON_CLASS,
   COUNT_BADGE_CLASS,
   GHOST_BUTTON_CLASS,
+  PAGE_HEADER_CLASS,
+  PAGE_SUBTITLE_CLASS,
+  PAGE_TITLE_CLASS,
   POPOVER_CLASS,
   POPOVER_ROW_DANGER_CLASS,
   PRIMARY_BUTTON_CLASS,
@@ -871,27 +874,21 @@ export default function TimelineView() {
         data-collapsed={collapsed ? 'true' : 'false'}
         className={
           isDesktop
-            ? 'flex shrink-0 items-center gap-3 px-4 pb-4 pt-6'
+            ? PAGE_HEADER_CLASS
             : // M19 — gap-2 → gap-1: 접힘 줄에서 시트 이름이 가져갈 수 있는
               // 폭을 4px라도 더 남긴다. 오른쪽 액션 묶음은 이미 gap-1이다.
               'flex shrink-0 items-center gap-1 px-4 pb-1 pt-2'
         }
       >
         {isDesktop ? (
-          <div className="min-w-0">
-            <h1
-              id="view-timeline-title"
-              className="shrink-0 whitespace-nowrap text-display text-ink"
-            >
+          <>
+            <h1 id="view-timeline-title" className={PAGE_TITLE_CLASS}>
               일정
             </h1>
-            <p
-              data-testid="timeline-trip-title"
-              className="mt-1 min-w-0 truncate text-label text-ink-muted"
-            >
+            <p data-testid="timeline-trip-title" className={PAGE_SUBTITLE_CLASS}>
               {trip.title}
             </p>
-          </div>
+          </>
         ) : collapsed ? (
           <>
             {/* 접힌 줄에서 「일정」은 화면 아래 탭 바가 이미 말하고 있다. 이
@@ -927,10 +924,7 @@ export default function TimelineView() {
           </>
         ) : (
           <>
-            <h1
-              id="view-timeline-title"
-              className="shrink-0 whitespace-nowrap text-display text-ink"
-            >
+            <h1 id="view-timeline-title" className={PAGE_TITLE_CLASS}>
               일정
             </h1>
             {/* 여행 이름은 `sm` 아래에서 물러난다.
@@ -1092,7 +1086,10 @@ export default function TimelineView() {
               // M18 §3 — 40px. 요약 바와 같은 한 줄 예산이다: 안에 든 것은
               // 32px 원형 타깃과 24px 칩뿐이라 44px 껍데기는 순전히 여백이었고,
               // 그 4px는 그리드가 쓰는 편이 낫다.
-              className="mx-4 mb-1 flex h-10 shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-1 shadow-raise"
+              //
+              // 위아래 틈은 3px씩이다(아래는 그리드의 윗줄 1px까지) — 요약 바에도
+              // 그리드에도 붙지 않으면서, 그리드는 여전히 190px 안에서 시작한다.
+              className="mx-4 mb-0.5 mt-[3px] flex min-h-10 shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-1 py-px shadow-raise"
             >
               <button
                 type="button"
@@ -1108,46 +1105,49 @@ export default function TimelineView() {
                 <Icon name="chevron-left" size={20} />
               </button>
 
-              {/* M18 §4 — `items-baseline`이던 자리다. 13px 제목과 11px 날짜를
-                  베이스라인에 맞추면 그 둘이 이룬 상자가 줄 높이보다 커져서,
-                  줄 안에서 2px 위로 뜬 채 좌우의 32px 원형 버튼들과 어긋났다.
-                  같은 줄에 선 것들은 같은 중심선을 쓴다. */}
-              <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-                <span
-                  data-testid="day-pager-label"
-                  className="min-w-0 truncate text-label font-semibold text-ink"
-                >
-                  {currentDay ? dayTitle(currentDay, safePage) : ''}
-                </span>
-                {/* Empty when it would only repeat the label beside it (B12). */}
-                {currentDay && daySubtitle(currentDay, safePage) ? (
-                  <span className="min-w-0 truncate text-micro font-normal text-ink-muted">
-                    {daySubtitle(currentDay, safePage)}
-                  </span>
-                ) : null}
-              </span>
+              {/* 이름과 날짜는 위아래로 쌓는다 — 데스크톱의 일자 머리글과 같은 모양이다.
+                  옆으로 세우면 360px에서 둘 다 잘리고, 글자를 키우면 이름이 통째로
+                  사라진다. 그래도 모자라면 칩 묶음이 아랫줄로 내려간다. */}
+              <div className="-mx-1 flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+                <div className="min-w-0 flex-[1_1_3.75rem]">
+                  <p
+                    data-testid="day-pager-label"
+                    className="truncate text-label font-semibold text-ink"
+                  >
+                    {currentDay ? dayTitle(currentDay, safePage) : ''}
+                  </p>
+                  {/* Empty when it would only repeat the label beside it (B12). */}
+                  {currentDay && daySubtitle(currentDay, safePage) ? (
+                    <p className="truncate text-micro font-normal text-ink-muted">
+                      {daySubtitle(currentDay, safePage)}
+                    </p>
+                  ) : null}
+                </div>
 
-              {currentDay ? (
-                <SpendChip
-                  totals={spendByDay[currentDay.id] ?? emptySpend()}
-                  currency={trip.currency}
-                  testId="day-spend"
-                  dayId={currentDay.id}
-                />
-              ) : null}
+                <div className="flex shrink-0 items-center gap-1">
+                  {currentDay ? (
+                    <SpendChip
+                      totals={spendByDay[currentDay.id] ?? emptySpend()}
+                      currency={trip.currency}
+                      testId="day-spend"
+                      dayId={currentDay.id}
+                    />
+                  ) : null}
 
-              {todayId ? (
-                <button
-                  type="button"
-                  data-testid="today-chip"
-                  data-day-id={todayId}
-                  data-active={currentDay?.id === todayId ? 'true' : 'false'}
-                  onClick={() => jumpToToday(todayId, focus?.nowOffsetMin ?? 0)}
-                  className={currentDay?.id === todayId ? CHIP_NOW : CHIP_BUTTON}
-                >
-                  오늘
-                </button>
-              ) : null}
+                  {todayId ? (
+                    <button
+                      type="button"
+                      data-testid="today-chip"
+                      data-day-id={todayId}
+                      data-active={currentDay?.id === todayId ? 'true' : 'false'}
+                      onClick={() => jumpToToday(todayId, focus?.nowOffsetMin ?? 0)}
+                      className={currentDay?.id === todayId ? CHIP_NOW : CHIP_BUTTON}
+                    >
+                      오늘
+                    </button>
+                  ) : null}
+                </div>
+              </div>
 
               {currentDay ? (
                 <div ref={dayMenuRef} className="relative shrink-0">

@@ -16,7 +16,7 @@ import {
 import type { SpendTotals } from '../../utils/spend';
 import { DAY_START_MIN, formatClock, minToY } from '../../utils/time';
 import Icon from '../common/Icon';
-import { POPOVER_CLASS, POPOVER_ROW_DANGER_CLASS } from '../common/formStyles';
+import { CHIP_NEUTRAL, POPOVER_CLASS, POPOVER_ROW_DANGER_CLASS } from '../common/formStyles';
 import EntryBlock from './EntryBlock';
 import SpendChip from './SpendChip';
 import { HOURS } from './TimeAxis';
@@ -164,7 +164,7 @@ export default function DayColumn({
         )}
         <span
           data-testid="timeline-day-count"
-          className="rounded-full bg-sunken px-2 py-px text-micro tabular-nums text-ink-muted"
+          className={CHIP_NEUTRAL}
         >
           {entries.length}
         </span>
@@ -177,7 +177,7 @@ export default function DayColumn({
               aria-label={`${dayTitle(day, index)} 메뉴`}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
-              className="-m-1 grid h-8 w-8 shrink-0 place-items-center rounded-full p-1 text-ink-faint transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink"
+              className="-my-1 -mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full p-1 text-ink-faint transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink"
             >
               <Icon name="more" size={16} />
             </button>
@@ -251,13 +251,16 @@ export default function DayColumn({
             data-min={Math.round(nowMin as number)}
             data-offset-min={Math.round(nowOffset)}
             aria-hidden="true"
-            style={{ top: minToY(nowOffset, PX_PER_MIN) }}
-            className="pointer-events-none absolute inset-x-0 z-30 flex items-center"
+            // 줄이 시각의 가운데를 지나도록 높이를 갖지 않는다. 7px는 창의 맨 위에서
+            // 시각의 위 절반이 잘리지 않을 만큼이다.
+            style={{ top: Math.max(minToY(nowOffset, PX_PER_MIN), 7) }}
+            className="pointer-events-none absolute inset-x-0 z-10 flex h-0 items-center"
           >
+            {/* 시각은 오른쪽 끝에 — 블록의 제목과 시간은 왼쪽에서 시작한다. */}
+            <span className="h-px flex-1 bg-now" />
             <span className="rounded-full bg-now px-2 py-px text-micro leading-none text-surface tabular-nums">
               {formatClock(nowMin as number)}
             </span>
-            <span className="h-px flex-1 bg-now" />
           </div>
         ) : null}
       </div>

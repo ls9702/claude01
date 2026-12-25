@@ -216,7 +216,7 @@ test('항공편을 하루 미루면 일자 날짜만 밀리고 배치한 일정�
   await badge.click();
   await expect(railCard.getByTestId('card-schedule-popover')).toHaveCount(0);
 
-  // 항공편 수정: the same wizard, prefilled, one day later.
+  // 시트 수정: the same wizard, prefilled, one day later.
   await page.getByTestId('sheet-menu').click();
   await page.getByTestId('sheet-edit-flights').click();
   await expect(page.getByTestId('sheet-wizard')).toBeVisible();
@@ -326,7 +326,7 @@ test.describe('모바일', () => {
     const panel = page.getByTestId('sheet-menu-panel');
     await expect(panel).toBeVisible();
     await expect(panel).toContainText('이름 변경');
-    await expect(panel).toContainText('항공편 수정');
+    await expect(panel).toContainText('시트 수정');
     await expect(panel).toContainText('시트 삭제');
 
     // Nothing is painted over 시트 삭제 — this is the assertion the bug failed.

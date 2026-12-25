@@ -3,7 +3,7 @@ import { useCurrentProfile } from '../../profile/profile';
 import { SYNC_STATUS_LABELS, useSyncStore, type SyncStatus } from '../../stores/syncStore';
 import Avatar from './Avatar';
 import SyncSettingsSheet from './SyncSettingsSheet';
-import { CHIP_BASE, withoutHeight, withoutPadX } from './formStyles';
+import { CHIP_BASE, PAGE_ICON_BUTTON_CLASS, withoutHeight, withoutPadX } from './formStyles';
 
 /**
  * 상단 바의 동기화 칩 — 36px 높이의 누를 수 있는 칩.
@@ -52,7 +52,7 @@ export default function SyncStatusChip({ variant = 'chip' }: { variant?: 'chip' 
           onClick={() => setOpen(true)}
           aria-label={`프로필 ${profile.label}`}
           title={`프로필 ${profile.label}`}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors duration-[140ms] ease-quick hover:bg-sunken"
+          className={PAGE_ICON_BUTTON_CLASS}
         >
           <Avatar id={profile.id} size="sm" />
         </button>
@@ -67,7 +67,7 @@ export default function SyncStatusChip({ variant = 'chip' }: { variant?: 'chip' 
         title={`동기화 ${SYNC_STATUS_LABELS[status]}`}
         className={
           dot
-            ? 'grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors duration-[140ms] ease-quick hover:bg-sunken'
+            ? PAGE_ICON_BUTTON_CLASS
             : `${CHIP_SYNC} bg-sunken text-ink-muted hover:bg-line`
         }
       >

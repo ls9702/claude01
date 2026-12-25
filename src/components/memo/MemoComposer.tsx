@@ -9,10 +9,9 @@ import { newId } from '../../utils/ids';
 import { preparePhoto } from '../../utils/photos';
 import Icon from '../common/Icon';
 import {
+  COMPOSER_INPUT_CLASS,
   PRIMARY_BUTTON_CLASS,
   SQUARE_BUTTON_CLASS,
-  TEXTAREA_CLASS,
-  withoutMarginTop,
 } from '../common/formStyles';
 
 /**
@@ -262,76 +261,79 @@ export default function MemoComposer({ tripId, onSent }: { tripId: Id; onSent: (
       data-testid="memo-composer"
       className="shrink-0 border-t border-line bg-surface px-4 pb-3 pt-2"
     >
-      {staged.length > 0 ? (
-        <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
-          {staged.map((photo) => (
-            <StagedThumb key={photo.id} photo={photo} onRemove={() => unstage(photo.id)} />
-          ))}
-        </div>
-      ) : null}
+      {/* 위의 대화 칸과 같은 폭 — 넓은 화면에서 말풍선보다 넓게 벌어지지 않는다. */}
+      <div className="mx-auto w-full max-w-2xl">
+        {staged.length > 0 ? (
+          <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
+            {staged.map((photo) => (
+              <StagedThumb key={photo.id} photo={photo} onRemove={() => unstage(photo.id)} />
+            ))}
+          </div>
+        ) : null}
 
-      <div className="flex items-end gap-2">
-        {/* A `<label>` wrapping a hidden input, not a button that clicks one:
-            the one form that works in every mobile WebView. No `capture`
-            attribute, deliberately — it would pin the picker to the camera and
-            take 앨범 away on some Androids (same call as `CardPhotoStrip`). */}
-        <label
-          data-testid="memo-photo-add"
-          data-busy={busy ? 'true' : 'false'}
-          aria-disabled={busy || full}
-          title="사진 첨부"
-          className={`${SQUARE_BUTTON_CLASS} ${
-            busy || full ? 'cursor-not-allowed text-ink-faint' : 'cursor-pointer'
-          }`}
-        >
-          <Icon name="camera" size={20} label="사진 첨부" />
-          <input
-            data-testid="memo-photo-input"
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            disabled={busy || full}
+        <div className="flex items-end gap-2">
+          {/* A `<label>` wrapping a hidden input, not a button that clicks one:
+              the one form that works in every mobile WebView. No `capture`
+              attribute, deliberately — it would pin the picker to the camera and
+              take 앨범 away on some Androids (same call as `CardPhotoStrip`). */}
+          <label
+            data-testid="memo-photo-add"
+            data-busy={busy ? 'true' : 'false'}
+            aria-disabled={busy || full}
+            title="사진 첨부"
+            className={`${SQUARE_BUTTON_CLASS} ${
+              busy || full ? 'cursor-not-allowed text-ink-faint' : 'cursor-pointer'
+            }`}
+          >
+            <Icon name="camera" size={20} label="사진 첨부" />
+            <input
+              data-testid="memo-photo-input"
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              disabled={busy || full}
+              onChange={(event) => {
+                const files = [...(event.target.files ?? [])];
+                // Cleared at once so picking the same file twice fires `change`.
+                event.target.value = '';
+                void addFiles(files);
+              }}
+            />
+          </label>
+
+          <textarea
+            ref={inputRef}
+            data-testid="memo-input"
+            aria-label="메시지"
+            rows={1}
+            value={text}
+            placeholder="메시지 입력"
             onChange={(event) => {
-              const files = [...(event.target.files ?? [])];
-              // Cleared at once so picking the same file twice fires `change`.
-              event.target.value = '';
-              void addFiles(files);
+              setText(event.target.value);
+              grow();
             }}
+            onKeyDown={onKeyDown}
+            className={COMPOSER_INPUT_CLASS}
           />
-        </label>
 
-        <textarea
-          ref={inputRef}
-          data-testid="memo-input"
-          aria-label="메시지"
-          rows={1}
-          value={text}
-          placeholder="메시지 입력"
-          onChange={(event) => {
-            setText(event.target.value);
-            grow();
-          }}
-          onKeyDown={onKeyDown}
-          className={`${withoutMarginTop(TEXTAREA_CLASS)} min-h-11 min-w-0 flex-1`}
-        />
+          <button
+            type="button"
+            data-testid="memo-send"
+            onClick={send}
+            disabled={!canSend}
+            className={`${PRIMARY_BUTTON_CLASS} shrink-0`}
+          >
+            보내기
+          </button>
+        </div>
 
-        <button
-          type="button"
-          data-testid="memo-send"
-          onClick={send}
-          disabled={!canSend}
-          className={`${PRIMARY_BUTTON_CLASS} shrink-0`}
-        >
-          보내기
-        </button>
+        {error ? (
+          <p data-testid="memo-composer-error" className="mt-2 text-micro font-normal text-danger">
+            {error}
+          </p>
+        ) : null}
       </div>
-
-      {error ? (
-        <p data-testid="memo-composer-error" className="mt-2 text-micro font-normal text-danger">
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }

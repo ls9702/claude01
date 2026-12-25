@@ -13,6 +13,10 @@ import Icon from '../common/Icon';
 import PatchNotesButton from '../common/PatchNotesButton';
 import SyncStatusChip from '../common/SyncStatusChip';
 import {
+  PAGE_ACTIONS_CLASS,
+  PAGE_HEADER_CLASS,
+  PAGE_SUBTITLE_CLASS,
+  PAGE_TITLE_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
   UNREAD_DOT_CLASS,
@@ -290,18 +294,15 @@ export default function MemoView() {
       // app shell already pads for it (§S6, same shape as 일정 / 지도).
       className="flex min-h-0 flex-1 flex-col"
     >
-      <header className="flex shrink-0 items-center gap-3 px-4 pb-3 pt-4 lg:pb-4 lg:pt-6">
-        <div className="min-w-0">
-          {/* 제목은 줄바꿈되지 않는다 (M18 §1). */}
-          <h1 id="view-memo-title" className="shrink-0 whitespace-nowrap text-display text-ink">
-            메모
-          </h1>
-          <p data-testid="memo-trip-title" className="mt-1 min-w-0 truncate text-label text-ink-muted">
-            {trip.title}
-          </p>
-        </div>
+      <header className={PAGE_HEADER_CLASS}>
+        <h1 id="view-memo-title" className={PAGE_TITLE_CLASS}>
+          메모
+        </h1>
+        <p data-testid="memo-trip-title" className={PAGE_SUBTITLE_CLASS}>
+          {trip.title}
+        </p>
         {isDesktop ? null : (
-          <span className="ml-auto flex shrink-0 items-center gap-1">
+          <span className={PAGE_ACTIONS_CLASS}>
             <PatchNotesButton />
             <SyncStatusChip variant="dot" />
           </span>
@@ -316,7 +317,9 @@ export default function MemoView() {
         onPointerDown={engage}
         data-testid="memo-thread"
         data-count={messages.length}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3"
+        // 스크롤바가 자리를 차지하는 브라우저에서도 말풍선 칸의 가운데가 입력줄과 같도록
+        // 양쪽에 같은 폭을 비워 둔다.
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3 lg:[scrollbar-gutter:stable_both-edges]"
       >
         <div className="mx-auto w-full max-w-2xl">
           {messages.length === 0 ? (

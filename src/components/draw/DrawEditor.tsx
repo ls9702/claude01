@@ -1963,7 +1963,12 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
                       strokeWidth={1}
                     />
                   ) : (
-                    <circle cx={0} cy={0} r={1.6} fill="#c9c3ba" />
+                    <circle
+                      cx={DRAW_PAPER_CELL / 2}
+                      cy={DRAW_PAPER_CELL / 2}
+                      r={1.6}
+                      fill="#c9c3ba"
+                    />
                   )}
                 </pattern>
               </defs>
@@ -2074,7 +2079,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
             data-testid="draw-selection-bar"
             data-count={selection.length}
             // 캔버스를 덜 가리려고 내용만큼만 넓다 — 폰에서는 두 줄로 접힌다.
-            className="absolute left-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-2xl border border-line bg-surface/95 px-2 py-1 shadow-float"
+            className="absolute left-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-lg border border-line bg-surface/95 px-2 py-1 shadow-float"
           >
             <span className="px-1 text-micro tabular-nums text-ink-muted">
               {selection.length}개 선택됨
@@ -2155,7 +2160,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
               left: Math.max(8, Math.min(lockedHint.x - 48, Math.max(8, size.w - 168))),
               top: Math.max(8, Math.min(lockedHint.y - 56, Math.max(8, size.h - 56))),
             }}
-            className="absolute z-10 flex items-center gap-1 rounded-2xl border border-line bg-surface/95 px-2 py-1 shadow-float"
+            className="absolute z-10 flex items-center gap-1 rounded-lg border border-line bg-surface/95 px-2 py-1 shadow-float"
           >
             <span className="inline-flex items-center gap-1 px-1 text-micro text-ink-muted">
               <Icon name="lock" size={16} />
@@ -2485,7 +2490,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
           {recentColors().length > 0 ? (
             <>
               <p className="text-label font-medium text-ink-muted">최근 색</p>
-              <div className="mb-3 mt-2 flex flex-wrap gap-2">
+              <div className={`mb-3 ${COLOR_GRID}`}>
                 {recentColors().map((value) => (
                   <ColorDot
                     key={`recent-${value}`}
@@ -2503,7 +2508,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
           ) : null}
 
           <p className="text-label font-medium text-ink-muted">팔레트</p>
-          <div className="mt-2 grid grid-cols-8 gap-2">
+          <div className={COLOR_GRID}>
             {DRAW_PALETTE.map((swatch) => (
               <ColorDot
                 key={swatch.value}
@@ -2861,6 +2866,15 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
 }
 
 /**
+ * 색 한 벌 — 일곱 칸이면 41색이 여섯 줄에 떨어지고 혼자 남는 색이 없다.
+ *
+ * 누르는 자리(44px)가 점(28px)보다 사방 8px 넓다. 그만큼 양옆으로 내밀어야 첫 점이
+ * 위의 라벨과 같은 세로선에서 시작한다.
+ */
+const COLOR_GRID =
+  '-mx-2 mt-2 grid grid-cols-[repeat(7,minmax(0,2.75rem))] justify-between gap-y-1';
+
+/**
  * 색 하나의 동그라미 — 도구 바의 여섯과 **같은 모양**이다 (M53-2).
  *
  * 시트와 도구 바가 다르게 생기면 사람은 그 둘이 다른 물건이라고 읽는다.
@@ -2888,7 +2902,7 @@ function ColorDot({
       title={label ?? value}
       aria-pressed={active}
       onClick={onPick}
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-full"
+      className="grid h-11 w-11 max-w-full shrink-0 place-items-center rounded-full"
     >
       <span
         aria-hidden="true"

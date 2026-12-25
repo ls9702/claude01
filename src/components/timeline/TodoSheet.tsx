@@ -2,7 +2,7 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { todoSummary } from '../../todo/checklist';
 import type { Id } from '../../types/models';
 import Sheet from '../common/Sheet';
-import { EmojiIcon } from '../common/Icon';
+import { CardTitleText, EmojiIcon } from '../common/Icon';
 import TodoCheck from '../common/TodoCheck';
 
 interface TodoSheetProps {
@@ -89,7 +89,7 @@ export default function TodoSheet({ tripId, onClose }: TodoSheetProps) {
                       aria-checked={item.done}
                       onClick={() => toggleCardDone(item.card.id)}
                       // 44px — 시트 안의 모든 누를 것이 지키는 바닥 (M9 · M19).
-                      className="flex min-h-11 w-full items-center gap-3 rounded-md px-1 py-2 text-left transition-colors duration-[140ms] ease-quick hover:bg-sunken"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md py-2 text-left transition-colors duration-[140ms] ease-quick hover:bg-sunken"
                     >
                       <TodoCheck done={item.done} />
                       <span
@@ -98,7 +98,7 @@ export default function TodoSheet({ tripId, onClose }: TodoSheetProps) {
                           item.done ? 'text-ink-faint line-through' : 'text-ink',
                         ].join(' ')}
                       >
-                        {item.card.title}
+                        <CardTitleText title={item.card.title} />
                       </span>
                     </button>
                   </li>

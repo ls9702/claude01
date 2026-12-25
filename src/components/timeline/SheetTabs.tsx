@@ -216,7 +216,7 @@ export default function SheetTabs({
             className={POPOVER_ROW_CLASS}
           >
             <Icon name="calendar" size={16} />
-            항공편 수정
+            시트 수정
           </button>
           {/* M40 — 묻지 않고 바로 베낀다. 사본이 활성 시트가 되고, 마음에 안
               들면 바로 아래 「시트 삭제」가 있다.

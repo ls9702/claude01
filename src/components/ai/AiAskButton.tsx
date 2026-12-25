@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAiEnabled } from '../../ai/aiSettings';
 import Icon from '../common/Icon';
 import AiChatSheet from './AiChatSheet';
+import { PAGE_ICON_BUTTON_CLASS, withoutWidth } from '../common/formStyles';
 
 /**
  * The ✨ next to the sync chip — the one AI entry point that is not about the
@@ -27,7 +28,7 @@ export default function AiAskButton() {
         onClick={() => setOpen(true)}
         aria-label="AI 대화"
         title="AI 대화"
-        className="inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full text-label text-ink-muted transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink lg:px-3"
+        className={`${withoutWidth(PAGE_ICON_BUTTON_CLASS)} w-9 grid-flow-col gap-1 text-label lg:w-auto lg:px-3`}
       >
         <Icon name="sparkle" size={20} />
         <span className="hidden lg:inline">AI 대화</span>

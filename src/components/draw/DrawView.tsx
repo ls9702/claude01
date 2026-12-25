@@ -15,6 +15,10 @@ import {
   COUNT_BADGE_CLASS,
   INPUT_CLASS,
   LABEL_CLASS,
+  PAGE_ACTIONS_CLASS,
+  PAGE_HEADER_CLASS,
+  PAGE_SUBTITLE_CLASS,
+  PAGE_TITLE_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
   TOUCH_ICON_BUTTON_CLASS,
@@ -194,19 +198,15 @@ export default function DrawView() {
 
   return (
     <section data-testid="view-draw" aria-labelledby="view-draw-title" className="shrink-0">
-      <header className="grid grid-cols-[auto_1fr] items-center gap-x-3 px-4 pb-4 pt-6">
-        {/* 제목은 줄바꿈되지 않는다 (M18 §1). */}
-        <h1 id="view-draw-title" className="shrink-0 whitespace-nowrap text-display text-ink">
+      <header className={PAGE_HEADER_CLASS}>
+        <h1 id="view-draw-title" className={PAGE_TITLE_CLASS}>
           드로우
         </h1>
-        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <div className={PAGE_ACTIONS_CLASS}>
           {isDesktop ? null : <PatchNotesButton />}
           {isDesktop ? null : <SyncStatusChip variant="dot" />}
         </div>
-        <p
-          data-testid="draw-trip-title"
-          className="col-span-2 mt-1 min-w-0 truncate text-label text-ink-muted"
-        >
+        <p data-testid="draw-trip-title" className={PAGE_SUBTITLE_CLASS}>
           {trip.title}
         </p>
       </header>
@@ -238,13 +238,15 @@ export default function DrawView() {
                 key={page.id}
                 data-testid="draw-page-card"
                 data-page-id={page.id}
-                className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 shadow-raise"
+                // 좁은 화면에서는 두 줄이다: 버튼 다섯(220px) 옆에 이름을 두면 이름은
+                // 74px만 갖고, 날짜는 세 줄로 접힌다.
+                className="flex flex-wrap items-center gap-x-2 rounded-lg border border-line bg-surface px-3 pb-1 pt-2 shadow-raise sm:flex-nowrap sm:pb-2"
               >
                 <button
                   type="button"
                   data-testid="draw-page-open"
                   onClick={() => setActiveDrawPage(page.id)}
-                  className="min-w-0 flex-1 py-1 text-left"
+                  className="min-w-0 flex-[1_0_100%] py-1 text-left sm:flex-1"
                 >
                   <span className="block truncate text-label font-semibold text-ink">
                     {page.title}
@@ -259,7 +261,7 @@ export default function DrawView() {
                   </span>
                 </button>
 
-                <span className="flex shrink-0 items-center">
+                <span className="-mr-2 ml-auto flex shrink-0 items-center">
                   <button
                     type="button"
                     data-testid="draw-page-up"

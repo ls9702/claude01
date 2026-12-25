@@ -41,7 +41,7 @@ function Stepper({ label, value, testId, onStep }: StepperProps) {
         />
         <output
           data-testid={`${testId}-value`}
-          className="h-11 flex-1 rounded-md bg-sunken py-3 text-center text-body font-semibold tabular-nums text-ink lg:h-9 lg:py-2"
+          className="grid h-11 flex-1 place-items-center rounded-md bg-sunken text-body font-semibold tabular-nums text-ink lg:h-9"
         >
           {value}
         </output>

@@ -100,6 +100,8 @@ export function CardSurface({
   // NEW가 같은 이유로 빠져 있는 자리다.
   const showCheck = todo && !terse;
   const done = showCheck && isCardDone(card);
+  /** 체크박스(28px)와 그 간격(8px)만큼 — 메모와 사실도 제목 아래에서 시작한다. */
+  const underTitle = showCheck ? 'pl-9' : '';
   /**
    * 이 카드가 든 맛집 장르 (M49) — 모르는 값은 `null`이라 아무것도 그리지 않는다.
    *
@@ -205,6 +207,10 @@ export function CardSurface({
         lifted ? 'rotate-[0.75deg] shadow-float' : 'shadow-raise',
       ].join(' ')}
     >
+      {/* 첫 줄의 것들은 모두 **20px 한 칸**의 가운데에 선다 (`h-5`·`leading-5`).
+          제목이 두 줄이 되어도 체크박스·아바타·배지는 첫 줄 곁에 남아야 하므로
+          `items-center`가 아니고, 저마다 다른 높이를 마진으로 맞추면 하나씩
+          1~3px 어긋난다. */}
       <div className="flex items-start gap-2">
         {/* 체크박스는 제목 **앞**에 선다 (M29): 이 줄에서 먼저 답해야 하는
             질문이 「끝났나」이고, 오른쪽 라벨 지대(아바타·일정 배지)는 카드가
@@ -231,12 +237,12 @@ export function CardSurface({
                 onToggleDone();
               }}
               // 32px — 24px 최소치는 넘기면서 제목 줄의 높이는 건드리지 않는다.
-              className="-my-1 -ml-1 grid h-8 w-8 shrink-0 place-items-center rounded-md transition-colors duration-[140ms] ease-quick hover:bg-sunken"
+              className="-my-1.5 -ml-1 grid h-8 w-8 shrink-0 place-items-center rounded-md transition-colors duration-[140ms] ease-quick hover:bg-sunken"
             >
               <TodoCheck done={done} />
             </button>
           ) : (
-            <span className="-my-1 -ml-1 grid h-8 w-8 shrink-0 place-items-center">
+            <span className="-my-1.5 -ml-1 grid h-8 w-8 shrink-0 place-items-center">
               <TodoCheck done={done} />
             </span>
           )
@@ -259,7 +265,7 @@ export function CardSurface({
             data-genre={genre}
             title={USER_GENRE_LABEL[genre]}
             aria-label={USER_GENRE_LABEL[genre]}
-            className="shrink-0 text-label leading-tight"
+            className="flex h-5 shrink-0 items-center"
           >
             <Emoji emoji={USER_GENRE_EMOJI[genre]} />
           </span>
@@ -267,7 +273,7 @@ export function CardSurface({
         <h3
           data-done={done ? 'true' : 'false'}
           className={[
-            'min-w-0 flex-1 break-words text-label font-semibold',
+            'min-w-0 flex-1 break-words text-label leading-5 font-semibold',
             // 끝난 일은 지워지지 않고 **가라앉는다** — 줄을 긋고 색을 낮출 뿐,
             // 칩은 그대로다. 얼마 썼고 어디였는지는 끝난 뒤에도 사실이다.
             done ? 'text-ink-faint line-through' : 'text-ink',
@@ -282,7 +288,7 @@ export function CardSurface({
           <span
             data-testid="card-new-comments"
             title="상대가 남긴 새 코멘트가 있어요"
-            className={`${UNREAD_BADGE_CLASS} mt-px`}
+            className={`${UNREAD_BADGE_CLASS} mt-0.5`}
           >
             NEW
           </span>
@@ -292,7 +298,7 @@ export function CardSurface({
             louder than the 일정 badge next to it — and it is skipped in the
             tray, where a card only has to be identifiable enough to drag. */}
         {isProfileId(card.createdBy) && !terse ? (
-          <span data-testid="card-author" data-profile={card.createdBy} className="mt-px flex shrink-0">
+          <span data-testid="card-author" data-profile={card.createdBy} className="flex h-5 shrink-0 items-center">
             <Avatar id={card.createdBy} size="sm" />
           </span>
         ) : null}
@@ -316,7 +322,7 @@ export function CardSurface({
                 event.stopPropagation();
                 if (hasBreakdown) setPopoverOpen((open) => !open);
               }}
-              className="-mx-2 inline-flex h-5 items-center gap-1 px-2 text-micro tabular-nums text-ink-muted"
+              className="-mx-2 flex h-5 items-center gap-1 px-2 text-micro tabular-nums text-ink-muted"
             >
               <Icon name="calendar" size={16} />
               {scheduledCount}
@@ -354,7 +360,7 @@ export function CardSurface({
             onMouseDown={(event) => event.stopPropagation()}
             onTouchStart={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
-            className="-m-1 shrink-0 rounded-xs p-1 text-ink-faint transition-colors duration-[140ms] ease-quick hover:text-ink"
+            className="-mx-1 -my-0.5 shrink-0 rounded-xs p-1 text-ink-faint transition-colors duration-[140ms] ease-quick hover:text-ink"
           >
             <Icon name="link" size={16} />
           </a>
@@ -377,7 +383,7 @@ export function CardSurface({
           되돌려 놓아 줄 높이가 글자 한 줄 그대로다. */}
       {card.memo && !terse ? (
         noteMarkProps ? (
-          <div className="mt-1 flex items-center gap-1">
+          <div className={`mt-1 flex items-center gap-1 ${underTitle}`}>
             <p className="min-w-0 flex-1 truncate text-micro font-normal text-ink-faint">
               {card.memo}
             </p>
@@ -393,12 +399,14 @@ export function CardSurface({
             </button>
           </div>
         ) : (
-          <p className="mt-1 truncate text-micro font-normal text-ink-faint">{card.memo}</p>
+          <p className={`mt-1 truncate text-micro font-normal text-ink-faint ${underTitle}`}>
+            {card.memo}
+          </p>
         )
       ) : null}
 
       {shown.length > 0 ? (
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <div className={`mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 ${underTitle}`}>
           {shown.map((chip) =>
             chip.onTap && !terse ? (
               // 드래그와 싸우지 않는 법은 링크·체크박스가 쓰는 것과 같다:

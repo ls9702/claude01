@@ -49,7 +49,7 @@ export default function AddColumnPanel({ usedColors, onAdd }: AddColumnPanelProp
           setColor(suggestColor(usedColors));
           setOpen(true);
         }}
-        className="flex w-[70vw] shrink-0 snap-start items-start justify-center gap-1 rounded-lg border border-dashed border-line bg-surface/40 px-4 py-4 text-label text-ink-faint transition-colors duration-[140ms] ease-quick hover:border-line-strong hover:text-ink sm:w-[13rem]"
+        className="grid w-[70vw] shrink-0 snap-start grid-flow-col content-start items-center justify-center gap-1 rounded-lg border border-dashed border-line bg-surface/40 px-4 py-4 text-label text-ink-faint transition-colors duration-[140ms] ease-quick hover:border-line-strong hover:text-ink sm:w-[13rem]"
       >
         <Icon name="plus" size={16} />
         카테고리

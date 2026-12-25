@@ -5,7 +5,7 @@ import type { Id } from '../../types/models';
 import { categoryReport, dayReport } from '../../report/spendReport';
 import { dualAmount, formatBudget, type LocalRate } from '../../utils/money';
 import Sheet from '../common/Sheet';
-import { EmojiIcon } from '../common/Icon';
+import { CardTitleText, EmojiIcon } from '../common/Icon';
 
 /** 두 표 중 어느 쪽을 보고 있는가. */
 type ReportView = 'cats' | 'days';
@@ -250,7 +250,9 @@ export default function SpendReportSheet({
                     className="border-t border-line odd:bg-surface even:bg-sunken/40"
                   >
                     <td className={LABEL_CELL}>
-                      <span className="block truncate">{row.card.title}</span>
+                      <span className="block truncate">
+                        <CardTitleText title={row.card.title} />
+                      </span>
                     </td>
                     <Cell value={row.spent} currency={currency} />
                     <Cell value={row.budget} currency={currency} />

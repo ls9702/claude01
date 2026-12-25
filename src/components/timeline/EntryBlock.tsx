@@ -8,9 +8,8 @@ import { noteHint } from '../../timeline/entryNote';
 import { useHoverNote, type NoteMarkProps } from '../common/HoverNote';
 import { PX_PER_MIN, type LaneBox } from '../../timeline/layout';
 import { colorClasses } from '../../utils/colors';
-import { FLIGHT_CARD_PREFIX } from '../../utils/flights';
 import { MIN_ENTRY_MIN, formatTimeRange, minToY, snapMin, yToMin } from '../../utils/time';
-import { CardTitleText, EmojiIcon } from '../common/Icon';
+import { CardSign, CardTitleText } from '../common/Icon';
 
 interface EntrySurfaceProps {
   title: string;
@@ -54,14 +53,11 @@ export function EntrySurface({
   noteMarkProps,
 }: EntrySurfaceProps) {
   const colors = colorClasses(color);
-  // The card title already carries ✈️ for a flight; the column's icon beside it
-  // would be the second aeroplane on one line (M9 §4.4-1).
-  //
-  // A 새벽 block never carries it either (B10): it is 30분 tall and may be a
+  // A 새벽 block never carries its sign (B10): it is 30분 tall and may be a
   // third of a column wide, and in that space the emoji disc, the 새벽 badge and
   // the title cannot all be had. The title is the one the user is looking for —
   // the badge shrinks to a dot and the disc goes, so at least 「이치…」 survives.
-  const showIcon = !dawn && !title.trimStart().startsWith(FLIGHT_CARD_PREFIX);
+  const showSign = !dawn;
 
   /** 접힌 종이 모서리 그 자체 — 크기도 색도 M39 그대로다. */
   const mark = (
@@ -127,9 +123,9 @@ export function EntrySurface({
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-faint"
           />
         ) : null}
-        {showIcon ? <EmojiIcon emoji={icon} color={color} /> : null}
+        {showSign ? <CardSign title={title} icon={icon} color={color} size={16} /> : null}
         <span className="min-w-0 truncate">
-          <CardTitleText title={title} />
+          <CardTitleText title={title} signed={showSign} />
         </span>
       </p>
       {short ? null : (

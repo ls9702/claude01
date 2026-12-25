@@ -1,8 +1,7 @@
 import type { BoardColumn, Card, Id, TimelineEntry } from '../../types/models';
 import type { NowNext } from '../../timeline/today';
-import { FLIGHT_CARD_PREFIX } from '../../utils/flights';
 import { formatDuration, formatTimeRange } from '../../utils/time';
-import Icon, { EmojiIcon } from '../common/Icon';
+import Icon, { CardSign, CardTitleText } from '../common/Icon';
 
 interface NowBarProps extends NowNext {
   cards: Record<Id, Card>;
@@ -41,10 +40,6 @@ function NowLine({
   onSpend,
   onOpen,
 }: LineProps) {
-  // A card whose title already starts with ✈️ does not also need the column's
-  // emoji: two icons on one line say nothing twice (M9 §4.4-1).
-  const showIcon = !title.trimStart().startsWith(FLIGHT_CARD_PREFIX);
-
   return (
     // 지금 takes the whole bar on a phone: 40% of 390px left the 다음 title
     // clipped to three characters, which names nothing. Below `sm` the 다음
@@ -69,7 +64,7 @@ function NowLine({
             onClick={() => onOpen(entry)}
             className="flex min-w-0 flex-1 items-center gap-1 text-left"
           >
-            {showIcon ? <EmojiIcon emoji={icon} color={color} /> : null}
+            <CardSign title={title} icon={icon} color={color} />
             {/* Shrinks but never grows, so the time stays welded to the name
                 instead of drifting to the far end of a wide bar. */}
             <span
@@ -77,7 +72,7 @@ function NowLine({
                 lead ? 'text-ink' : 'text-ink-muted'
               }`}
             >
-              {title}
+              <CardTitleText title={title} signed />
             </span>
             {/* On a phone the block on the grid right below already states the
                 time; the name of the thing you are doing matters more. From
@@ -145,7 +140,8 @@ export default function NowBar({
       data-testid="now-bar"
       data-has-current={current ? 'true' : 'false'}
       data-has-next={next ? 'true' : 'false'}
-      className="mx-4 mb-2 flex h-11 shrink-0 items-center overflow-hidden rounded-md border border-line bg-surface shadow-raise"
+      // 폰에서는 페이저 아래(3px 틈), 데스크톱에서는 요약 바 바로 아래(위아래 8px)다.
+      className="mx-4 mb-2 mt-px flex h-11 shrink-0 items-center overflow-hidden rounded-md border border-line bg-surface shadow-raise lg:mt-2"
     >
       {/* One reading measure, not one monitor: on a 1920px screen an unbounded
           row parked 지금 and 다음 900px apart and the pair stopped being a

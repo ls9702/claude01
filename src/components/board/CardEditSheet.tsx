@@ -29,6 +29,7 @@ import {
   INPUT_CLASS,
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
+  READONLY_FIELD_CLASS,
   SECONDARY_BUTTON_CLASS,
   SECTION_TITLE_CLASS,
   TEXTAREA_CLASS,
@@ -287,7 +288,7 @@ export default function CardEditSheet({
             <p
               data-testid="card-draw-name"
               data-page-id={drawPageId ?? ''}
-              className={`mt-2 break-words rounded-md bg-sunken px-3 py-2 text-label font-normal ${
+              className={`${READONLY_FIELD_CLASS} ${
                 linkedPage ? 'text-ink' : 'text-ink-faint'
               }`}
             >
@@ -530,7 +531,7 @@ export default function CardEditSheet({
               data-has-location={Boolean(location)}
               data-lat={location?.lat}
               data-lng={location?.lng}
-              className={`mt-2 break-words rounded-md bg-sunken px-3 py-2 text-label font-normal ${
+              className={`${READONLY_FIELD_CLASS} ${
                 location ? 'text-ink' : 'text-ink-faint'
               }`}
             >

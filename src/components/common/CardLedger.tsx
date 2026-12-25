@@ -53,14 +53,19 @@ export type LocalMoney = LocalRate;
  * device that never picked a profile) carries no `by` and gets nothing at all —
  * a placeholder would be a third identity nobody has.
  */
-function LedgerAuthor({ by, className = '' }: { by?: string; className?: string }) {
+function LedgerAuthor({ by }: { by?: string }) {
   if (!isProfileId(by)) return null;
   return (
-    <span data-testid="ledger-author" data-profile={by} className={`shrink-0 ${className}`}>
+    <span data-testid="ledger-author" data-profile={by} className="flex h-5 shrink-0 items-center">
       <Avatar id={by} size="sm" />
     </span>
   );
 }
+
+/** 줄 끝의 ✕ — 36px 원이 20px 줄에 얹힌다. 마진이 없으면 줄이 그만큼 높아진다. */
+const ROW_REMOVE_CLASS =
+  '-my-2 -mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-faint ' +
+  'transition-colors duration-[140ms] ease-quick hover:bg-danger-wash hover:text-danger';
 
 /** True when both halves are usable — a rate of 0 is not a rate. */
 const hasLocal = hasLocalRate;
@@ -321,13 +326,13 @@ export default function CardLedger({
                 className="flex h-11 items-center gap-2 rounded-md bg-sunken px-3"
               >
                 <LedgerAuthor by={expense.by} />
-                <span className="min-w-0 flex-1 truncate text-label font-normal text-ink">
+                <span className="min-w-0 flex-1 truncate text-label leading-5 font-normal text-ink">
                   {expense.label?.trim() || '지출'}
                 </span>
-                <span className="shrink-0 text-label font-semibold tabular-nums text-ink">
+                <span className="shrink-0 text-label leading-5 font-semibold tabular-nums text-ink">
                   {formatBudget(expense.amount, currency)}
                 </span>
-                <span className="shrink-0 text-micro font-normal tabular-nums text-ink-faint">
+                <span className="shrink-0 text-micro leading-5 font-normal tabular-nums text-ink-faint">
                   {formatStamp(expense.at)}
                 </span>
                 <button
@@ -335,7 +340,7 @@ export default function CardLedger({
                   data-testid="card-expense-remove"
                   aria-label="지출 삭제"
                   onClick={() => removeExpense(card.id, expense.id)}
-                  className="-m-1 grid h-9 w-9 shrink-0 place-items-center rounded-full p-1 text-ink-faint transition-colors duration-[140ms] ease-quick hover:bg-danger-wash hover:text-danger"
+                  className={ROW_REMOVE_CLASS}
                 >
                   <Icon name="close" size={16} />
                 </button>
@@ -377,15 +382,14 @@ export default function CardLedger({
                   key={entry.id}
                   data-testid="card-comment-row"
                   data-comment-id={entry.id}
-                  className="flex items-start gap-2 rounded-md bg-sunken px-3 py-2"
+                  // 글이 세 줄이 되어도 이름·시각·✕는 첫 줄(20px)의 가운데에 선다.
+                  className="flex items-start gap-2 rounded-md bg-sunken px-3 py-3"
                 >
-                  {/* `mt-px` puts an 18px circle on the first line's baseline
-                      in a row whose text may wrap to three. */}
-                  <LedgerAuthor by={entry.by} className="mt-px" />
-                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-label font-normal text-ink">
+                  <LedgerAuthor by={entry.by} />
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-label leading-5 font-normal text-ink">
                     {entry.text}
                   </span>
-                  <span className="shrink-0 text-micro font-normal tabular-nums text-ink-faint">
+                  <span className="shrink-0 text-micro leading-5 font-normal tabular-nums text-ink-faint">
                     {formatStamp(entry.at)}
                   </span>
                   <button
@@ -393,7 +397,7 @@ export default function CardLedger({
                     data-testid="card-comment-remove"
                     aria-label="코멘트 삭제"
                     onClick={() => removeComment(card.id, entry.id)}
-                    className="-m-1 grid h-9 w-9 shrink-0 place-items-center rounded-full p-1 text-ink-faint transition-colors duration-[140ms] ease-quick hover:bg-danger-wash hover:text-danger"
+                    className={ROW_REMOVE_CLASS}
                   >
                     <Icon name="close" size={16} />
                   </button>

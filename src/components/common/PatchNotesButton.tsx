@@ -3,7 +3,7 @@ import { LATEST_PATCH_ID, PATCH_NOTES } from '../../patchNotes';
 import { hasUnseenPatch, loadPatchSeen, savePatchSeen } from '../../stores/patchSeen';
 import Icon from './Icon';
 import Sheet from './Sheet';
-import { NEWS_DOT_CLASS } from './formStyles';
+import { NEWS_DOT_CLASS, PAGE_ICON_BUTTON_CLASS } from './formStyles';
 
 /** `2026-08-28` → `2026년 8월 28일`. 회차 옆에 붙는 작은 날짜. */
 function noteDate(date: string): string {
@@ -79,7 +79,7 @@ export default function PatchNotesButton() {
         onClick={openSheet}
         aria-label={unseen ? '새 소식 (새 내용 있음)' : '새 소식'}
         title="새 소식"
-        className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-muted transition-colors duration-[140ms] ease-quick hover:bg-sunken hover:text-ink"
+        className={PAGE_ICON_BUTTON_CLASS}
       >
         <Icon name="gift" size={20} />
         {/* 재촉하지 않는 소식이므로 코랄이 아니라 중립이다 (M29의 그 판단).
