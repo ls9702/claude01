@@ -1,10 +1,13 @@
 #!/bin/sh
-# Trip Board (M56) — 웹 컨테이너가 집 안의 다른 기기로 나가지 못하게 막는다.
+# Trip Board (M56) — 웹 컨테이너가 집 안의 다른 기기와 파이 자신에게 닿지 못하게 막는다.
 #
 # 왜 ufw로 안 되나: 컨테이너가 밖으로 보내는 패킷은 호스트의 OUTPUT이 아니라
 # FORWARD를 지나간다. ufw의 발신 규칙은 OUTPUT에만 걸리므로, 「내부 대역 발신
 # 거부」를 켜 두어도 컨테이너는 NAS에 그대로 닿는다. Docker가 이런 규칙을 넣으라고
 # 비워 둔 자리가 DOCKER-USER 체인이다.
+#
+# 파이 자신으로 가는 패킷은 또 다른 길(INPUT)로 간다. 그쪽도 막지 않으면 뚫린
+# 컨테이너가 SSH와 파이의 다른 서비스를 두드릴 수 있다.
 #
 #   sudo sh deploy/pi/block-lan.sh            지금 한 번
 #   sudo sh deploy/pi/block-lan.sh install    부팅할 때마다 (systemd)
@@ -27,9 +30,10 @@ if [ "${1:-}" = "install" ]; then
   cat > /etc/systemd/system/trip-board-block-lan.service <<'UNIT'
 [Unit]
 Description=Trip Board: keep the web container off the home LAN
-After=docker.service
-Requires=docker.service
-PartOf=docker.service
+# Docker보다 **먼저** 건다. 나중에 걸면 부팅할 때 컨테이너가 규칙 없이 떠 있는
+# 틈이 생긴다. Docker는 이미 있는 DOCKER-USER 체인을 지우지 않는다.
+After=ufw.service
+Before=docker.service
 
 [Service]
 Type=oneshot
@@ -37,11 +41,11 @@ RemainAfterExit=yes
 ExecStart=/usr/local/sbin/trip-board-block-lan
 
 [Install]
-WantedBy=multi-user.target docker.service
+WantedBy=docker.service
 UNIT
   systemctl daemon-reload
   systemctl enable --now trip-board-block-lan.service
-  echo "설치했습니다. 부팅과 Docker 재시작 때마다 다시 걸립니다."
+  echo "설치했습니다. 부팅할 때마다 Docker보다 먼저 걸립니다."
   exit 0
 fi
 
@@ -54,7 +58,12 @@ for net in $BLOCKED; do
 done
 iptables -A "$CHAIN" -j RETURN
 
+iptables -N DOCKER-USER 2>/dev/null || true
 iptables -C DOCKER-USER -i "$BRIDGE" -j "$CHAIN" 2>/dev/null ||
   iptables -I DOCKER-USER 1 -i "$BRIDGE" -j "$CHAIN"
 
-echo "막았습니다: $BRIDGE → $BLOCKED"
+# 파이 자신에게 새로 거는 연결은 전부 버린다. 응답은 위와 같은 이유로 보낸다.
+iptables -C INPUT -i "$BRIDGE" -m conntrack ! --ctstate ESTABLISHED,RELATED -j DROP 2>/dev/null ||
+  iptables -I INPUT 1 -i "$BRIDGE" -m conntrack ! --ctstate ESTABLISHED,RELATED -j DROP
+
+echo "막았습니다: $BRIDGE → 파이 자신, $BLOCKED"

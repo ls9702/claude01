@@ -9,51 +9,18 @@ import {
 } from '../../ai/prompts';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { BoardColumn, Id } from '../../types/models';
-import { formatBudget } from '../../utils/money';
-import { formatDuration } from '../../utils/time';
-import Icon, { EmojiIcon } from '../common/Icon';
+import Icon from '../common/Icon';
 import Sheet from '../common/Sheet';
 import {
-  CARD_SURFACE_CLASS,
-  CHIP_NEUTRAL,
+  LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
   TEXTAREA_CLASS,
-  LABEL_CLASS,
-  withBtnSize,
-  BTN_SIZE_SM,
 } from '../common/formStyles';
-
-/** The button on a suggestion row, at chip height — a row is not a form. */
-const ROW_BUTTON_CLASS = withBtnSize(SECONDARY_BUTTON_CLASS, BTN_SIZE_SM);
+import SuggestionRow, { matchColumn } from './SuggestionRow';
 
 const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : '알 수 없는 오류예요';
-
-/**
- * Which column a suggestion lands in.
- *
- * The model was *told* to pick one of the board's own column names and usually
- * does, but "식사 (점심)" and "먹거리" both happen. Exact match first, then a
- * loose contains either way, then the first column — a card in the wrong column
- * is a two-second drag, a card that failed to be added is a dead end.
- */
-export function matchColumn(
-  columns: BoardColumn[],
-  columnName: string,
-): BoardColumn | undefined {
-  if (columns.length === 0) return undefined;
-  const wanted = columnName.trim();
-  if (!wanted) return columns[0];
-
-  const exact = columns.find((column) => column.name.trim() === wanted);
-  if (exact) return exact;
-
-  const loose = columns.find(
-    (column) => column.name.includes(wanted) || wanted.includes(column.name),
-  );
-  return loose ?? columns[0];
-}
 
 /**
  * 「AI 추천」 — a wish in, board cards out (M11).
@@ -63,19 +30,11 @@ export function matchColumn(
  * is frozen at M0's six maps, and a suggestion the user did not press 추가 on
  * is not data — it is a thing the model said once.
  */
-export default function AiSuggestSheet({
-  tripId,
-  onClose,
-  initialWish = '',
-}: {
-  tripId: Id;
-  onClose: () => void;
-  initialWish?: string;
-}) {
+export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClose: () => void }) {
   const workspace = useWorkspaceStore((s) => s.workspace);
   const addCard = useWorkspaceStore((s) => s.addCard);
 
-  const [wish, setWish] = useState(initialWish);
+  const [wish, setWish] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<AiSuggestion[] | null>(null);
@@ -220,57 +179,16 @@ export default function AiSuggestSheet({
         {suggestions && suggestions.length > 0 ? (
           <ul className="space-y-2">
             {suggestions.map((suggestion, index) => {
-              const column = matchColumn(columns, suggestion.columnName);
-              const done = added.has(index);
               return (
-                <li
+                <SuggestionRow
                   key={`${suggestion.title}-${index}`}
-                  data-testid="ai-suggestion"
-                  data-index={index}
-                  className={`${CARD_SURFACE_CLASS} p-3`}
-                >
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-body font-semibold text-ink">{suggestion.title}</p>
-                      {suggestion.memo ? (
-                        <p className="mt-1 text-label font-normal text-ink-muted">
-                          {suggestion.memo}
-                        </p>
-                      ) : null}
-                      <div className="mt-2 flex flex-wrap items-center gap-1">
-                        {column ? (
-                          <span data-testid="ai-suggestion-column" className={CHIP_NEUTRAL}>
-                            <EmojiIcon emoji={column.icon} />
-                            {column.name}
-                          </span>
-                        ) : null}
-                        {suggestion.durationMin ? (
-                          <span className={CHIP_NEUTRAL}>
-                            <Icon name="clock" size={16} />
-                            {formatDuration(suggestion.durationMin)}
-                          </span>
-                        ) : null}
-                        {suggestion.budget ? (
-                          <span className={CHIP_NEUTRAL}>
-                            <Icon name="wallet" size={16} />
-                            {formatBudget(suggestion.budget, currency)}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      data-testid="ai-suggestion-add"
-                      data-index={index}
-                      data-added={done ? 'true' : 'false'}
-                      onClick={() => addOne(suggestion, index)}
-                      disabled={done}
-                      className={ROW_BUTTON_CLASS}
-                    >
-                      {done ? '추가됨' : '보드에 추가'}
-                    </button>
-                  </div>
-                </li>
+                  suggestion={suggestion}
+                  index={index}
+                  column={matchColumn(columns, suggestion.columnName)}
+                  currency={currency}
+                  added={added.has(index)}
+                  onAdd={() => addOne(suggestion, index)}
+                />
               );
             })}
           </ul>

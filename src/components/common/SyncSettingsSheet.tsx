@@ -157,7 +157,7 @@ type AiStatusState = 'off' | 'unconfigured' | 'checking' | 'no-key' | 'ready';
 
 const AI_STATUS_TEXT: Record<AiStatusState, string> = {
   off: 'AI 기능을 켜면 보드·일정에 AI 버튼이 나타나요',
-  unconfigured: '동기화(NAS) 연결 후 사용할 수 있어요',
+  unconfigured: '서버에 연결하면 쓸 수 있어요',
   checking: '서버를 확인하는 중이에요…',
   'no-key': '서버에 AI 키가 설정되지 않았어요',
   ready: '사용 준비 완료',
@@ -358,7 +358,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
       clearBootstrapApplied();
       setBootstrapNote(false);
       await restartSync();
-      // A new server is a new answer to "does this thing have a Gemini key?"
+      // A new server is a new answer to "does this thing have an AI key?"
       // — including when the answer goes back to no (M11).
       await refreshAiCapability();
       return { tone: 'ok', text: '저장했어요' };
@@ -647,8 +647,8 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
             {AI_STATUS_TEXT[aiState]}
           </p>
           <p className="mt-2 text-micro font-normal text-ink-faint">
-            질문과 일정 요약이 NAS를 거쳐 Google Gemini로 보내져요. API 키는 서버의
-            config.php에만 있고 이 기기에는 저장되지 않아요.
+            질문과 여행 이름, 일정, 카드 제목이 서버를 거쳐 Anthropic(Claude)으로 보내져요.
+            메모, 사진, 코멘트는 보내지 않아요. API 키는 서버에만 있어요.
           </p>
         </div>
 
@@ -738,7 +738,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
             className="hidden"
           />
           <p className="mt-3 text-micro font-normal text-ink-faint">
-            가져오기는 덮어쓰지 않고 지금 데이터와 합쳐요. NAS 없이도 로컬 저장으로 동작해요.
+            가져오기는 덮어쓰지 않고 지금 데이터와 합쳐요. 서버 없이도 로컬 저장으로 동작해요.
           </p>
           <p className="mt-2 text-micro font-normal text-ink-faint">
             내보내기에는 사진이 포함되지 않아요. 사진까지 옮기려면 「사진 포함 내보내기」를 쓰세요.
@@ -788,7 +788,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
           <p data-testid="admin-note" className="text-micro font-normal text-ink-faint">
             {configured
               ? '세션 전환·백업 복원·공지·사진 보관함 설정 (비밀번호 필요)'
-              : '동기화(NAS) 연결 후 사용할 수 있어요'}
+              : '서버에 연결하면 쓸 수 있어요'}
           </p>
         </div>
       </div>

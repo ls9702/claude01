@@ -131,7 +131,7 @@ test('잘못된 토큰은 연결 테스트에서 401로 걸린다', async ({ pag
   await page.getByTestId('sync-test').click();
 
   await expect(page.getByTestId('sync-notice')).toHaveAttribute('data-tone', 'bad');
-  await expect(page.getByTestId('sync-notice')).toContainText('토큰이 올바르지 않아요');
+  await expect(page.getByTestId('sync-notice')).toContainText('접속 코드가 맞지 않아요');
   expect(api.version()).toBe(0);
 });
 

@@ -45,7 +45,7 @@ import Icon from '../common/Icon';
 import { useAiEnabled } from '../../ai/aiSettings';
 import { useGoogleMapsKey } from '../../map/gmapsKey';
 import AiAskButton from '../ai/AiAskButton';
-import AiReviewSheet from '../ai/AiReviewSheet';
+import AiChatSheet from '../ai/AiChatSheet';
 import SyncStatusChip from '../common/SyncStatusChip';
 import { todoSummary } from '../../todo/checklist';
 import {
@@ -1448,7 +1448,10 @@ export default function TimelineView() {
       ) : null}
 
       {aiReviewOpen && aiOn && sheet ? (
-        <AiReviewSheet sheetId={sheet.id} onClose={() => setAiReviewOpen(false)} />
+        <AiChatSheet
+          initialMessage={`「${sheet.name}」 일정을 검토해 주세요.`}
+          onClose={() => setAiReviewOpen(false)}
+        />
       ) : null}
 
       {todoOpen ? <TodoSheet tripId={trip.id} onClose={() => setTodoOpen(false)} /> : null}

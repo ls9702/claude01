@@ -13,7 +13,7 @@ import { startMockApi, type MockApi } from './mock-api';
  *     이 길밖에 없으므로, 이게 깨지면 앱의 절반이 깨진다.
  *  3. AI가 실패하면 **자동으로** Nominatim으로 내려가고, 그 사실만 한 줄 알린다.
  *
- * 네트워크는 양쪽 다 가짜다: Gemini 자리에는 `mock-api.ts`가, Nominatim 자리에는
+ * 네트워크는 양쪽 다 가짜다: AI 자리에는 `mock-api.ts`가, Nominatim 자리에는
  * 라우트 스텁이 앉는다.
  */
 

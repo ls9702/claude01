@@ -6,8 +6,10 @@ import {
   MAX_REVIEW_DAYS,
   MAX_USER_TEXT,
   SUGGEST_SCHEMA,
-  buildAskPrompt,
-  buildReviewPrompt,
+  MAX_CHAT_CARDS_PER_COLUMN,
+  MAX_CHAT_CONTEXT_CHARS,
+  buildChatContext,
+  buildSheetContext,
   buildSuggestPrompt,
   parseSuggestions,
   truncate,
@@ -228,22 +230,21 @@ describe('parseSuggestions', () => {
   });
 });
 
-describe('buildReviewPrompt', () => {
+describe('buildSheetContext', () => {
   it('serializes each entry as a time range with its title', () => {
     const ws = scaffold();
     place(ws, 'e1', addCard(ws, 'c-see', 'k1', '유니버설'), 540, 180);
     place(ws, 'e2', addCard(ws, 'c-eat', 'k2', '점심'), 780, 60);
 
-    const prompt = buildReviewPrompt(ws, 's1');
+    const prompt = buildSheetContext(ws, 's1');
 
     expect(prompt).toContain('플랜 A');
     expect(prompt).toContain('09:00–12:00 유니버설');
     expect(prompt).toContain('13:00–14:00 점심');
-    expect(prompt).toContain('3~6개');
   });
 
   it('states the 05시 window rule in the header, so 새벽 일정 is not read as a mistake', () => {
-    const prompt = buildReviewPrompt(scaffold(), 's1');
+    const prompt = buildSheetContext(scaffold(), 's1');
     expect(prompt).toContain(
       '(하루는 05:00에 시작해 다음 날 05:00에 끝나요. 목록 끝의 05시 이전 시각은 다음 날 새벽이에요.)',
     );
@@ -256,7 +257,7 @@ describe('buildReviewPrompt', () => {
     place(ws, 'e1', addCard(ws, 'c-see', 'k1', '난바', { location: NAMBA }), 540, 60);
     place(ws, 'e2', addCard(ws, 'c-eat', 'k2', '점심'), 720, 60);
 
-    const prompt = buildReviewPrompt(ws, 's1');
+    const prompt = buildSheetContext(ws, 's1');
     expect(prompt).toContain('난바 (위치 있음)');
     expect(prompt).toContain('점심 (위치 없음)');
   });
@@ -266,7 +267,7 @@ describe('buildReviewPrompt', () => {
     place(ws, 'e1', addCard(ws, 'c-see', 'k1', '난바', { location: NAMBA }), 540, 60);
     place(ws, 'e2', addCard(ws, 'c-see', 'k2', '우메다', { location: UMEDA }), 660, 60);
 
-    const prompt = buildReviewPrompt(ws, 's1');
+    const prompt = buildSheetContext(ws, 's1');
     expect(prompt).toMatch(/→ 다음 장소까지 직선 4\.1km, 사이 시간 1시간/);
   });
 
@@ -275,18 +276,18 @@ describe('buildReviewPrompt', () => {
     place(ws, 'e1', addCard(ws, 'c-see', 'k1', '난바', { location: NAMBA }), 540, 120);
     place(ws, 'e2', addCard(ws, 'c-see', 'k2', '우메다', { location: UMEDA }), 600, 60);
 
-    expect(buildReviewPrompt(ws, 's1')).toContain('-60분(겹침)');
+    expect(buildSheetContext(ws, 's1')).toContain('-60분(겹침)');
   });
 
   it('says a day is empty rather than leaving a bare heading', () => {
-    expect(buildReviewPrompt(scaffold(), 's1')).toContain('(비어 있음)');
+    expect(buildSheetContext(scaffold(), 's1')).toContain('(비어 있음)');
   });
 
   it('reports the sheet totals', () => {
     const ws = scaffold();
     place(ws, 'e1', addCard(ws, 'c-see', 'k1', '유니버설', { budget: 90000 }), 540, 180);
 
-    const prompt = buildReviewPrompt(ws, 's1');
+    const prompt = buildSheetContext(ws, 's1');
     expect(prompt).toContain('예산 합계 90,000원');
     expect(prompt).toContain('지출 합계 0원');
   });
@@ -301,13 +302,13 @@ describe('buildReviewPrompt', () => {
     }
     ws.sheets.s1.dayOrder = dayOrder;
 
-    const prompt = buildReviewPrompt(ws, 's1');
+    const prompt = buildSheetContext(ws, 's1');
     expect(prompt).toContain('(이하 3일 생략)');
   });
 
   it('answers empty for an unknown sheet, so the caller can refuse to ask', () => {
-    expect(buildReviewPrompt(scaffold(), undefined)).toBe('');
-    expect(buildReviewPrompt(scaffold(), 'nope')).toBe('');
+    expect(buildSheetContext(scaffold(), undefined)).toBe('');
+    expect(buildSheetContext(scaffold(), 'nope')).toBe('');
   });
 
   it('stays inside the cap for a big sheet', () => {
@@ -333,49 +334,52 @@ describe('buildReviewPrompt', () => {
     }
     ws.sheets.s1.dayOrder = dayOrder;
 
-    expect(buildReviewPrompt(ws, 's1').length).toBeLessThanOrEqual(MAX_PROMPT_CHARS);
+    expect(buildSheetContext(ws, 's1').length).toBeLessThanOrEqual(MAX_CHAT_CONTEXT_CHARS);
   });
 });
 
-describe('buildAskPrompt', () => {
-  it('is just the question when there is no trip to attach', () => {
-    expect(buildAskPrompt('환전은 어디서 해요?')).toBe('질문: 환전은 어디서 해요?');
+describe('buildChatContext', () => {
+  // 2026-04-02은 목요일이다.
+  const NOW = new Date(2026, 3, 2, 9, 0);
+
+  it('오늘 날짜와 요일을 먼저 말한다', () => {
+    expect(buildChatContext(scaffold(), 't1', 's1', NOW).split('\n')[0]).toBe(
+      '오늘: 2026-04-02 (목)',
+    );
   });
 
-  it('attaches the trip name and a few card titles', () => {
-    const ws = scaffold();
-    addCard(ws, 'c-see', 'k1', '유니버설');
-    addCard(ws, 'c-eat', 'k2', '이치란');
-
-    const prompt = buildAskPrompt('비 오면 어디 가요?', ws, 't1');
-
-    expect(prompt).toContain('지금 계획 중인 여행: 오사카');
-    expect(prompt).toContain('유니버설, 이치란');
-    expect(prompt).toContain('질문: 비 오면 어디 가요?');
+  it('여행이 없으면 없다고 말한다', () => {
+    expect(buildChatContext(scaffold(), undefined, undefined, NOW)).toContain('고른 여행이 없어요');
   });
 
-  it('attaches the 목적지 so 「여기」 means somewhere (M12)', () => {
+  it('여행지, 칸마다의 카드, 보고 있는 일정표를 싣는다', () => {
     const ws = scaffold();
     ws.trips.t1.destination = { lat: 34.69, lng: 135.5, address: '오사카시, 오사카부, 일본' };
-
-    const prompt = buildAskPrompt('환전은 어디서 해요?', ws, 't1');
-    expect(prompt).toContain('여행지: 오사카시, 오사카부, 일본');
-
-    expect(buildAskPrompt('환전은 어디서 해요?', scaffold(), 't1')).not.toContain('여행지:');
+    place(ws, 'e1', addCard(ws, 'c-see', 'k1', '유니버설'), 540, 180);
+    const context = buildChatContext(ws, 't1', 's1', NOW);
+    expect(context).toContain('여행지: 오사카시, 오사카부, 일본');
+    expect(context).toContain('- 볼거리: 유니버설');
+    expect(context).toContain('- 식사: (카드 없음)');
+    expect(context).toContain('09:00–12:00 유니버설');
   });
 
-  it('shows at most ten titles', () => {
+  it('메모·코멘트는 싣지 않는다', () => {
     const ws = scaffold();
-    for (let i = 0; i < 25; i += 1) addCard(ws, 'c-see', `k${i}`, `장소${i}`);
-
-    const prompt = buildAskPrompt('추천?', ws, 't1');
-    expect(prompt).toContain('장소9');
-    expect(prompt).not.toContain('장소12');
+    addCard(ws, 'c-see', 'k1', '유니버설', {
+      memo: '예약번호 ABC123',
+      comments: [{ id: 'm1', text: '비밀 이야기', at: AT }],
+    });
+    const context = buildChatContext(ws, 't1', 's1', NOW);
+    expect(context).not.toContain('ABC123');
+    expect(context).not.toContain('비밀');
   });
 
-  it('caps a runaway question', () => {
-    const prompt = buildAskPrompt('왜'.repeat(MAX_USER_TEXT * 3));
-    expect(prompt.length).toBeLessThanOrEqual(MAX_PROMPT_CHARS);
-    expect(prompt.endsWith('…')).toBe(true);
+  it('카드가 많으면 세어서 줄이고, 다른 여행의 일정표는 싣지 않는다', () => {
+    const ws = scaffold();
+    for (let i = 0; i < MAX_CHAT_CARDS_PER_COLUMN + 7; i += 1) addCard(ws, 'c-see', `k${i}`, `장소${i}`);
+    ws.sheets.s1.tripId = 'other';
+    const context = buildChatContext(ws, 't1', 's1', NOW);
+    expect(context).toContain('외 7개');
+    expect(context).not.toContain('플랜 A');
   });
 });

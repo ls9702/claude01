@@ -29,10 +29,20 @@ MAX_JSON = 10 * 1024 * 1024 + 64 * 1024  # data.php의 상한 + 봉투
 MAX_PHOTO = 600 * 1024  # image.php의 상한
 
 
+def shown(text):
+    """터미널에 찍어도 되는 글자만. 옛 서버의 파일 이름과 제목은 믿을 수 없다."""
+    return "".join(c if c.isprintable() else "\ufffd" for c in str(text))
+
+
+def not_json(token):
+    raise ValueError(f"JSON이 아닌 수: {token}")
+
+
 def read_json(path):
     if path.stat().st_size > MAX_JSON:
         raise ValueError("너무 큽니다")
-    value = json.loads(path.read_text(encoding="utf-8"))
+    # 파이썬은 NaN을 받아 주지만 PHP는 못 읽는다 — 옮기면 빈 여행으로 보인다.
+    value = json.loads(path.read_text(encoding="utf-8"), parse_constant=not_json)
     if not isinstance(value, dict):
         raise ValueError("JSON 객체가 아닙니다")
     return value
@@ -42,7 +52,7 @@ def envelope(path):
     """data.json과 그 백업들. 아는 칸만 남긴다."""
     raw = read_json(path)
     data = raw.get("data")
-    if not isinstance(raw.get("version"), int) or not isinstance(data, dict):
+    if type(raw.get("version")) is not int or not isinstance(data, dict):
         raise ValueError("version/data가 없습니다")
     if data.get("schemaVersion") != 1:
         raise ValueError("schemaVersion 1이 아닙니다")
@@ -123,11 +133,12 @@ def scan(folder):
                 continue
             try:
                 value = reader(path)
-            except (ValueError, OSError) as err:
-                skipped.append((rel, f"내용이 이상함: {err}"))
+                if not isinstance(value, bytes):
+                    value = json.dumps(value, ensure_ascii=False, allow_nan=False,
+                                       separators=(",", ":")).encode()
+            except Exception as err:  # 파일 하나가 무엇으로 망가졌든 나머지는 옮긴다
+                skipped.append((rel, f"내용이 이상함: {type(err).__name__} {err}"))
                 continue
-            if not isinstance(value, bytes):
-                value = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
             keep[rel] = value
     return keep, skipped
 
@@ -150,10 +161,10 @@ def report(name, keep, skipped):
         trips = [t.get("title") or t.get("name") or "(이름 없음)"
                  for t in (data.get("trips") or {}).values()
                  if isinstance(t, dict)] if isinstance(data.get("trips"), dict) else []
-    print(f"[{name}] 여행 {len(trips)}개{': ' + ', '.join(map(str, trips)) if trips else ''}")
+    print(f"[{name}] 여행 {len(trips)}개{': ' + ', '.join(map(shown, trips)) if trips else ''}")
     print(f"    사진 {photos}장, 일일 백업 {daily}일치, 건너뜀 {len(skipped)}개")
     for rel, why in skipped[:50]:
-        print(f"    - {rel} ({why})")
+        print(f"    - {shown(rel)} ({shown(why)})")
     if len(skipped) > 50:
         print(f"    … 외 {len(skipped) - 50}개")
 

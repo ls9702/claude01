@@ -1,5 +1,5 @@
 /**
- * What we actually say to Gemini (M11) — pure, store-free, and tested.
+ * What we actually say to the model (M11) — pure, store-free, and tested.
  *
  * Every prompt in the app is built here rather than inside a component, for the
  * same reason `timeline/gap.ts` is not inside `EntryBlock`: a prompt is the
@@ -83,11 +83,10 @@ export interface AiSuggestion {
 }
 
 /**
- * The Gemini `responseSchema` that pins {@link AiSuggestion} down.
+ * The JSON Schema that pins {@link AiSuggestion} down.
  *
- * `propertyOrdering` is not decoration: the API uses it to order the JSON it
- * generates, and a stable order makes a streamed answer readable and a diff of
- * two answers comparable.
+ * `additionalProperties: false`는 장식이 아니다 — 없으면 API가 400으로 거절한다.
+ * JSON Schema에 없는 낱말(예: `propertyOrdering`)도 마찬가지다.
  */
 export const SUGGEST_SCHEMA = {
   type: 'object',
@@ -104,11 +103,12 @@ export const SUGGEST_SCHEMA = {
           budget: { type: 'integer' },
         },
         required: ['title', 'columnName'],
-        propertyOrdering: ['title', 'columnName', 'memo', 'durationMin', 'budget'],
+        additionalProperties: false,
       },
     },
   },
   required: ['suggestions'],
+  additionalProperties: false,
 } as const;
 
 /** Standing rules for a 추천 answer. */
@@ -214,31 +214,30 @@ export function parseSuggestions(json: unknown): AiSuggestion[] {
 }
 
 /* ------------------------------------------------------------------ *
- * 검토 — 짜 놓은 하루를 읽고 문제를 짚기
+ * 대화 — 지금 보고 있는 여행을 읽어 주기 (M58)
  * ------------------------------------------------------------------ */
 
-/** Standing rules for a 검토 answer. */
-export const REVIEW_SYSTEM =
-  '당신은 한국인 여행자의 일정을 검토하는 여행 플래너예요. 한국어 평문으로만 답하고, ' +
-  '표나 코드 블록은 쓰지 않아요. 각 줄은 「- 」로 시작하는 한 문장이에요. ' +
-  '주어진 사실만 근거로 삼고, 없는 정보를 지어내지 않아요.';
+/** Ceiling for the 여행 자료 attached to one chat turn. */
+export const MAX_CHAT_CONTEXT_CHARS = 12_000;
+
+/** How many card titles one column contributes to the 여행 자료. */
+export const MAX_CHAT_CARDS_PER_COLUMN = 40;
 
 /**
- * The active sheet, serialized the way a person would read it out loud.
+ * One sheet, serialized the way a person would read it out loud.
  *
  * The distances come from {@link dayGaps}, which is the same source the 이동
  * chips on the grid use — so the model can never be told something the screen
  * contradicts. A leg the user already covered with a 이동수단 card produces no
  * gap row, and rightly gets no comment.
  */
-export function buildReviewPrompt(workspace: Workspace, sheetId: Id | undefined): string {
+export function buildSheetContext(workspace: Workspace, sheetId: Id | undefined): string {
   const sheet = sheetId ? workspace.sheets[sheetId] : undefined;
   if (!sheet) return '';
 
   const trip = workspace.trips[sheet.tripId];
   const currency = trip?.currency ?? 'KRW';
   const lines: string[] = [
-    `여행: ${trip?.title.trim() || '(이름 없음)'}`,
     `일정표: ${sheet.name}`,
     // The window rule, stated once (M16-B / B8). Without it the model reads a
     // day that ends 「01:30 심야 라멘」 as a list sorted wrongly, and spends one
@@ -291,66 +290,63 @@ export function buildReviewPrompt(workspace: Workspace, sheetId: Id | undefined)
 
   const totals = sheetSpend(workspace, sheet.id);
   lines.push(
-    '',
     `예산 합계 ${formatBudget(totals.budget, currency)} / 지출 합계 ${formatBudget(
       totals.spent,
       currency,
     )}`,
-    '',
-    '이 일정을 검토해 개선점을 3~6개 짚어 주세요.',
-    '- 과밀(쉴 틈 없음), 순서(왔다 갔다), 빈 시간, 이동 부담을 중심으로 봐요.',
-    '- 각 줄은 「- 」로 시작하는 한 문장이고, 무엇을 어떻게 바꾸면 되는지까지 말해요.',
-    '- 위에 적힌 사실만 근거로 삼아요. 없는 장소나 시간을 지어내지 않아요.',
   );
 
-  return assemble(lines);
+  return lines.filter((line) => line !== '').join('\n');
 }
 
-/* ------------------------------------------------------------------ *
- * 질문 — 그냥 물어보기
- * ------------------------------------------------------------------ */
-
-/** Standing rules for a 질문 answer. */
-export const ASK_SYSTEM =
-  '당신은 한국인 여행자를 돕는 여행 도우미예요. 한국어 평문으로 짧고 구체적으로 답해요. ' +
-  '모르면 모른다고 말하고, 확실하지 않은 사실은 확실하지 않다고 밝혀요.';
+/** `2026-12-25 (금)` — 「이번 주말」이 언제인지는 기기의 날짜만 안다. */
+export function todayLine(now: Date): string {
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `오늘: ${date} (${'일월화수목금토'[now.getDay()]})`;
+}
 
 /**
- * A free question, with just enough of the trip attached to make "여기" mean
- * something.
+ * 대화의 마지막 질문에 붙는 여행 자료.
  *
- * The context is deliberately thin — a name and a handful of card titles. This
- * is the one AI entry point the user reaches from anywhere in the app, and
- * "환전은 어디서 해요?" does not need the whole board to be answerable.
+ * 보내는 것은 여행 이름·여행지·칸·카드 제목·일정표와 금액 합계뿐이다. **메모·
+ * 사진·코멘트는 보내지 않는다** — 예약 번호나 사적인 말이 적히는 자리고, 없어도
+ * 물음의 대부분은 답이 된다. 화면(`AiChatSheet`)도 똑같이 그렇게 말하고 있으니
+ * 여기에 무언가를 더하면 그 문장도 함께 고친다.
  */
-export function buildAskPrompt(
-  question: string,
-  workspace?: Workspace,
-  tripId?: Id,
+export function buildChatContext(
+  workspace: Workspace,
+  tripId: Id | undefined,
+  sheetId: Id | undefined,
+  now: Date = new Date(),
 ): string {
-  const trip = workspace && tripId ? workspace.trips[tripId] : undefined;
-  const lines: string[] = [];
+  const trip = tripId ? workspace.trips[tripId] : undefined;
+  if (!trip) return `${todayLine(now)}\n고른 여행이 없어요.`;
 
-  if (trip && workspace) {
-    lines.push(`지금 계획 중인 여행: ${trip.title.trim() || '(이름 없음)'}`);
-    // 「여기」 has to mean somewhere — the 목적지 (M12) is what makes it.
-    const where = destinationLine(trip);
-    if (where) lines.push(where);
-    const titles: string[] = [];
-    for (const columnId of trip.columnOrder) {
-      const column = workspace.columns[columnId];
-      if (!column) continue;
-      for (const cardId of column.cardOrder) {
-        const title = workspace.cards[cardId]?.title.trim();
-        if (title && !titles.includes(title)) titles.push(title);
-        if (titles.length >= 10) break;
-      }
-      if (titles.length >= 10) break;
-    }
-    if (titles.length) lines.push(`보드에 담긴 것: ${titles.join(', ')}`);
-    lines.push('');
+  const lines = [
+    todayLine(now),
+    `여행: ${trip.title.trim() || '(이름 없음)'}`,
+    destinationLine(trip),
+    `통화: ${trip.currency}${trip.localCurrency ? ` (현지 ${trip.localCurrency})` : ''}`,
+    '',
+    '[보드의 칸과 카드]',
+  ];
+  for (const columnId of trip.columnOrder) {
+    const column = workspace.columns[columnId];
+    if (!column) continue;
+    const titles = column.cardOrder
+      .map((cardId) => workspace.cards[cardId]?.title.trim())
+      .filter((title): title is string => Boolean(title));
+    const shown = titles.slice(0, MAX_CHAT_CARDS_PER_COLUMN).join(', ');
+    const rest = titles.length - MAX_CHAT_CARDS_PER_COLUMN;
+    lines.push(
+      `- ${column.name}: ${shown || '(카드 없음)'}${rest > 0 ? ` 외 ${rest}개` : ''}`,
+    );
   }
 
-  lines.push(`질문: ${truncate(question, MAX_USER_TEXT)}`);
-  return assemble(lines);
+  const sheet = buildSheetContext(workspace, sheetId);
+  if (sheet && workspace.sheets[sheetId as Id]?.tripId === trip.id) {
+    lines.push('', '[지금 보고 있는 일정표]', sheet);
+  }
+  return truncate(lines.join('\n'), MAX_CHAT_CONTEXT_CHARS);
 }

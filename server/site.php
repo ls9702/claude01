@@ -2,7 +2,7 @@
 /**
  * Trip Board — 어느 도메인으로 들어왔는가, 그리고 들어와도 되는가 (M56).
  *
- * 다섯 endpoint(`data`·`image`·`archive`·`ai`·`admin`)가 함께 쓰는 두 가지:
+ * 여섯 endpoint(`data`·`image`·`archive`·`ai`·`chat`·`admin`)가 함께 쓰는 두 가지:
  *
  * 1. **도메인 → 여행 세션.** `config.php`에 `SITES`가 있으면 요청의 Host가
  *    세션을 정한다. `osaka.example.com`은 언제나 오사카이고 `jeju.example.com`은
@@ -35,6 +35,9 @@ const TB_FAIL_WINDOW_SEC = 900;
 /** 기억하는 주소의 상한 — 봇넷이 이 파일로 디스크를 채우지 못하게 한다. */
 const TB_FAIL_MAX_IPS = 2000;
 
+/** 견본에 적혀 있는 값. 저장소가 공개라 누구나 아는 코드다. */
+const TB_SAMPLE_PREFIX = 'change-me';
+
 /** JSON 한 덩이로 답하고 끝낸다. 각 파일의 `respond()`가 정의되기 전에도 쓴다. */
 function tb_stop(int $status, string $code, string $detail = ''): void
 {
@@ -47,6 +50,54 @@ function tb_stop(int $status, string $code, string $detail = ''): void
     }
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
+}
+
+/**
+ * `config.php`를 읽는다.
+ *
+ * 손으로 고치는 파일이라 편집기가 앞에 BOM이나 빈 줄을 끼워 넣기 쉽다. 그 한
+ * 글자가 먼저 나가면 뒤의 상태 코드가 전부 200이 되어 「코드가 틀렸다」도 성공으로
+ * 보인다. 그래서 파일이 흘린 출력은 버린다.
+ */
+function tb_config(string $path): array
+{
+    if (!is_file($path)) {
+        tb_stop(500, 'not_configured', 'config.php가 없어요. config.sample.php를 복사하세요.');
+    }
+    ob_start();
+    try {
+        $config = require $path;
+    } catch (ParseError $error) {
+        ob_end_clean();
+        tb_stop(500, 'not_configured', 'config.php의 ' . $error->getLine() . '번째 줄 근처 문법이 틀렸어요.');
+    }
+    ob_end_clean();
+
+    if (!is_array($config)) {
+        tb_stop(500, 'not_configured', '설정 파일(config.php)을 읽을 수 없어요. 자리와 권한을 확인해 주세요.');
+    }
+    if (!isset($config['DATA_DIR'])) {
+        tb_stop(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
+    }
+    return $config;
+}
+
+/**
+ * 코드로 쓸 수 있는 값인가. 아니면 문을 여는 대신 여기서 멈춘다.
+ *
+ * 영문·숫자·기호만 받는 이유는 이 값이 HTTP 헤더로 오기 때문이다 — 한글이나
+ * 공백이 든 코드는 폰에서 아무리 정확히 쳐도 맞지 않는다.
+ */
+function tb_check_code(string $name, string $code): string
+{
+    if (
+        strlen($code) < TB_MIN_CODE_LEN
+        || preg_match('/^[\x21-\x7e]+$/D', $code) !== 1
+        || strpos($code, TB_SAMPLE_PREFIX) === 0
+    ) {
+        tb_stop(500, 'not_configured', "config.php의 {$name}에 " . TB_MIN_CODE_LEN . '자 이상의 코드가 필요해요 (영문·숫자·기호).');
+    }
+    return $code;
 }
 
 /** 요청의 호스트 이름 — 소문자, 포트와 끝점(`.`) 없이. */
@@ -74,10 +125,10 @@ function tb_host(): string
  */
 function tb_site(array $config): array
 {
-    $shared = isset($config['SYNC_TOKEN']) ? (string) $config['SYNC_TOKEN'] : '';
-    $sites  = $config['SITES'] ?? null;
+    $sites = $config['SITES'] ?? null;
 
     if (!is_array($sites) || $sites === []) {
+        $shared = tb_check_code('SYNC_TOKEN', (string) ($config['SYNC_TOKEN'] ?? ''));
         return ['fixed' => false, 'session' => null, 'token' => $shared, 'sites' => []];
     }
 
@@ -86,13 +137,17 @@ function tb_site(array $config): array
     $host  = tb_host();
     foreach ($sites as $name => $site) {
         $siteHost = strtolower(trim((string) $name));
-        $session  = is_array($site) ? ($site['session'] ?? '') : '';
-        if (!is_string($session) || preg_match(TB_SESSION_PATTERN, $session) !== 1) {
-            tb_stop(500, 'not_configured', "SITES의 {$siteHost}에 올바른 session이 필요해요.");
-        }
-        $list[] = ['host' => $siteHost, 'session' => $session];
+        $session  = is_array($site) && is_string($site['session'] ?? null) ? $site['session'] : '';
+        $valid    = preg_match(TB_SESSION_PATTERN, $session) === 1;
+        // 한 줄을 잘못 적어도 다른 여행은 열려야 한다 — 자기 줄만 문제 삼는다.
         if ($siteHost === $host) {
+            if (!$valid) {
+                tb_stop(500, 'not_configured', "config.php의 SITES에서 {$host}의 session이 올바르지 않아요 (영문 소문자·숫자·하이픈).");
+            }
             $found = ['session' => $session, 'code' => (string) ($site['code'] ?? '')];
+        }
+        if ($valid) {
+            $list[] = ['host' => $siteHost, 'session' => $session];
         }
     }
 
@@ -101,14 +156,12 @@ function tb_site(array $config): array
     }
     // 공통 코드로 떨어지지 않는다: 여행마다 일행이 다르므로, 코드를 빠뜨린
     // 도메인이 조용히 다른 여행의 코드로 열리면 안 된다.
-    if (strlen($found['code']) < TB_MIN_CODE_LEN) {
-        tb_stop(500, 'not_configured', "SITES의 {$host}에 " . TB_MIN_CODE_LEN . '자 이상의 code가 필요해요.');
-    }
+    $code = tb_check_code("SITES의 {$host}", $found['code']);
 
     return [
         'fixed'   => true,
         'session' => $found['session'],
-        'token'   => $found['code'],
+        'token'   => $code,
         'sites'   => $list,
     ];
 }
@@ -143,7 +196,34 @@ function tb_client_ip(): string
 }
 
 /**
+ * 「한 주소」의 이름. IPv6는 앞 64비트까지만 본다 — 집 하나가 그 뒤 64비트를
+ * 통째로 받으므로, 전부 세면 요청마다 새 주소로 바꿔 가며 끝없이 추측할 수 있다.
+ */
+function tb_client_key(string $scope): string
+{
+    $ip     = tb_client_ip();
+    $packed = @inet_pton($ip);
+    if (is_string($packed) && strlen($packed) === 16) {
+        $ip = bin2hex(substr($packed, 0, 8));
+    }
+    return hash('sha256', $scope . '|' . $ip);
+}
+
+/** 아직 살아 있는 실패 기록. */
+function tb_live_failures(string $raw, int $now): array
+{
+    $parsed = json_decode($raw, true);
+    return array_filter(is_array($parsed) ? $parsed : [], static function ($row) use ($now): bool {
+        return is_array($row) && isset($row['at'], $row['tried']) && is_array($row['tried'])
+            && $row['at'] > $now - TB_FAIL_WINDOW_SEC;
+    });
+}
+
+/**
  * 코드를 확인하고, 틀렸으면 여기서 끝낸다.
+ *
+ * `$scope`는 어느 문인가다(도메인 또는 `admin`). 제주 코드를 헤매는 사람이 같은
+ * 집 와이파이의 오사카까지 잠그지 않게 문마다 따로 센다.
  *
  * 맞은 요청은 디스크에 아무것도 쓰지 않는다 — 폴링이 몇 초마다 오는 길이라
  * 성공까지 기록하면 SD카드가 닳는다.
@@ -152,24 +232,24 @@ function tb_client_ip(): string
  * 새 코드를 입력하기 전까지 폴링으로 계속 401을 받는다. 그것까지 세면 새 코드를
  * 치기도 전에 스스로를 잠근다. 대입 공격은 매번 다른 값을 보내므로 그대로 걸린다.
  */
-function tb_require_code(string $dataDir, string $expected, $presented): void
+function tb_require_code(string $dataDir, string $scope, string $expected, $presented): void
 {
     $file = $dataDir . '/.auth-failures.json';
-    $key  = hash('sha256', tb_client_ip());
+    $key  = tb_client_key($scope);
     $now  = time();
 
-    $seen = [];
-    if (is_file($file)) {
-        $parsed = json_decode((string) @file_get_contents($file), true);
-        $seen = is_array($parsed) ? $parsed : [];
+    $row    = null;
+    $handle = is_file($file) ? @fopen($file, 'r') : false;
+    if ($handle !== false) {
+        // 옆에서 고쳐 쓰는 중간을 읽으면 기록이 없는 것으로 보여 문이 잠깐 열린다.
+        flock($handle, LOCK_SH);
+        $row = tb_live_failures((string) stream_get_contents($handle), $now)[$key] ?? null;
+        fclose($handle);
     }
-    $row  = $seen[$key] ?? null;
-    $live = is_array($row) && isset($row['at'], $row['tried']) && is_array($row['tried'])
-        && $row['at'] > $now - TB_FAIL_WINDOW_SEC;
 
     // 막힌 주소는 맞는 코드로도 못 들어온다. 그러지 않으면 막힘이 「계속 대 봐,
     // 맞으면 열어 줄게」가 된다.
-    if ($live && count($row['tried']) >= TB_FAIL_LIMIT) {
+    if ($row !== null && count($row['tried']) >= TB_FAIL_LIMIT) {
         header('Retry-After: ' . max(1, (int) $row['at'] + TB_FAIL_WINDOW_SEC - $now));
         tb_stop(429, 'too_many_attempts', '코드를 너무 많이 틀렸어요. 15분 뒤에 다시 시도해 주세요.');
     }
@@ -185,6 +265,62 @@ function tb_require_code(string $dataDir, string $expected, $presented): void
     tb_stop(401, 'unauthorized');
 }
 
+/**
+ * 관리자 화면을 뺀 모든 endpoint의 같은 첫 걸음: 설정을 읽고, 도메인의
+ * 여행을 정하고, 그 여행의 코드를 확인한다. 돌아왔다면 들어와도 되는 요청이다.
+ *
+ * @return array{config:array, site:array, dataDir:string}
+ */
+function tb_enter(string $configPath): array
+{
+    $config  = tb_config($configPath);
+    $site    = tb_site($config);
+    $dataDir = rtrim((string) $config['DATA_DIR'], '/');
+    tb_require_code($dataDir, $site['fixed'] ? tb_host() : 'shared', $site['token'], $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '');
+    return ['config' => $config, 'site' => $site, 'dataDir' => $dataDir];
+}
+
+/**
+ * 파일 하나를 통째로 바꾼다: 같은 폴더의 임시 파일에 다 적고, 디스크에 닿은 것을
+ * 확인한 뒤 `rename`. 읽는 쪽은 언제나 옛것 아니면 새것을 본다.
+ *
+ * `fsync`가 없으면 전원이 나갔을 때 이름만 바뀌고 내용은 빈 파일이 남을 수 있다 —
+ * SD카드로 도는 기기에서는 실제로 일어나는 일이다.
+ */
+function tb_write_atomic(string $target, string $contents): bool
+{
+    $tmp = tempnam(dirname($target), '.data-');
+    if ($tmp === false) {
+        return false;
+    }
+    $handle = fopen($tmp, 'wb');
+    if ($handle === false) {
+        @unlink($tmp);
+        return false;
+    }
+    $ok = fwrite($handle, $contents) === strlen($contents) && fflush($handle) && fsync($handle);
+    fclose($handle);
+
+    if ($ok) {
+        @chmod($tmp, 0640);
+        $ok = rename($tmp, $target);
+    }
+    if (!$ok) {
+        @unlink($tmp);
+    }
+    return $ok;
+}
+
+/**
+ * 받은 본문이 보낸 쪽이 말한 길이와 다른가. 지하철에서 끊긴 업로드는 앞부분만
+ * 도착하는데, 그것을 저장하면 반쪽 사진이 멀쩡한 사진 자리를 차지한다.
+ */
+function tb_truncated(string $body): bool
+{
+    $declared = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    return $declared > 0 && strlen($body) !== $declared;
+}
+
 /** 틀린 값 하나를 적는다. 못 적으면 조용히 넘어간다 — 기록 실패가 문을 막지 않게. */
 function tb_record_failure(string $file, string $key, string $digest, int $now): void
 {
@@ -197,23 +333,21 @@ function tb_record_failure(string $file, string $key, string $digest, int $now):
         return;
     }
 
-    $parsed = json_decode((string) stream_get_contents($handle), true);
-    $seen = [];
-    foreach (is_array($parsed) ? $parsed : [] as $ip => $row) {
-        if (is_array($row) && isset($row['at'], $row['tried']) && is_array($row['tried'])
-            && $row['at'] > $now - TB_FAIL_WINDOW_SEC) {
-            $seen[$ip] = $row;
-        }
-    }
-
+    $seen = tb_live_failures((string) stream_get_contents($handle), $now);
     $row = $seen[$key] ?? ['at' => $now, 'tried' => []];
     if (!in_array($digest, $row['tried'], true)) {
         $row['tried'][] = $digest;
-        // 가장 최근에 틀린 주소가 맨 뒤로 가도록 지웠다 다시 넣는다 — 넘치면
-        // 앞에서부터, 즉 가장 오래된 것부터 버린다.
+        // 가장 최근에 틀린 주소가 맨 뒤로 가도록 지웠다 다시 넣는다.
         unset($seen[$key]);
         $seen[$key] = $row;
-        $seen = array_slice($seen, -TB_FAIL_MAX_IPS, null, true);
+        // 넘치면 오래된 것부터, 단 **막힌 주소는 마지막까지** 남긴다. 그러지 않으면
+        // 주소를 많이 가진 쪽이 자기 기록을 밀어내고 처음부터 다시 추측한다.
+        if (count($seen) > TB_FAIL_MAX_IPS) {
+            $blocked = array_filter($seen, static function (array $row): bool {
+                return count($row['tried']) >= TB_FAIL_LIMIT;
+            });
+            $seen = array_slice(array_diff_key($seen, $blocked) + $blocked, -TB_FAIL_MAX_IPS, null, true);
+        }
 
         rewind($handle);
         ftruncate($handle, 0);

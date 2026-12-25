@@ -102,43 +102,6 @@ function fail(int $status, string $code, string $detail = '')
 }
 
 /**
- * Writes bytes atomically: temp file in the same directory, then `rename()`.
- * The rename is what makes it atomic, so the temp file has to live on the same
- * filesystem — hence the target's own directory rather than sys temp.
- */
-function write_atomic(string $target, string $contents): bool
-{
-    $tmp = tempnam(dirname($target), '.photo-');
-    if ($tmp === false) {
-        return false;
-    }
-
-    $handle = fopen($tmp, 'wb');
-    if ($handle === false) {
-        @unlink($tmp);
-        return false;
-    }
-
-    $ok = fwrite($handle, $contents) === strlen($contents);
-    if ($ok) {
-        fflush($handle);
-    }
-    fclose($handle);
-
-    if (!$ok) {
-        @unlink($tmp);
-        return false;
-    }
-
-    @chmod($tmp, 0640);
-    if (!rename($tmp, $target)) {
-        @unlink($tmp);
-        return false;
-    }
-    return true;
-}
-
-/**
  * Which session everybody is looking at right now (M46).
  *
  * Copied from `data.php` rather than shared — see the note there; this backend
@@ -164,36 +127,10 @@ function active_session(string $dataDir): string
 }
 
 /* ------------------------------------------------------------------ *
- * Configuration
+ * Configuration & auth — before anything touches the disk (M56 — site.php)
  * ------------------------------------------------------------------ */
 
-$configPath = __DIR__ . '/config.php';
-if (!is_file($configPath)) {
-    fail(500, 'not_configured', 'config.php가 없어요. config.sample.php를 복사하세요.');
-}
-
-/** @var array{SYNC_TOKEN:string, DATA_DIR:string} $config */
-$config = require $configPath;
-
-if (!is_array($config) || !isset($config['DATA_DIR'])) {
-    fail(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
-}
-
-// 도메인이 여행을 정하고, 그 여행이 접속 코드를 정한다 (M56 — site.php).
-$site = tb_site($config);
-
-$syncToken = $site['token'];
-$dataDir   = rtrim((string) $config['DATA_DIR'], '/');
-
-if ($syncToken === '' || $syncToken === 'change-me-to-a-long-random-string') {
-    fail(500, 'not_configured', 'SYNC_TOKEN을 바꿔주세요.');
-}
-
-/* ------------------------------------------------------------------ *
- * Auth — before anything touches the disk
- * ------------------------------------------------------------------ */
-
-tb_require_code($dataDir, $syncToken, $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '');
+['config' => $config, 'site' => $site, 'dataDir' => $dataDir] = tb_enter(__DIR__ . '/config.php');
 
 /* ------------------------------------------------------------------ *
  * Which session (M46)
@@ -283,6 +220,9 @@ if ($method === 'PUT') {
     if (strlen($body) > MAX_BODY_BYTES) {
         fail(413, 'payload_too_large');
     }
+    if (tb_truncated($body)) {
+        fail(400, 'truncated', '사진이 끝까지 도착하지 않았어요.');
+    }
 
     if (!is_dir($photoDir) && !@mkdir($photoDir, 0770, true) && !is_dir($photoDir)) {
         fail(500, 'storage_error', '사진 폴더를 만들 수 없어요.');
@@ -293,7 +233,7 @@ if ($method === 'PUT') {
 
     // Overwriting an existing id with identical bytes is the normal retry
     // path, not an error — see the module doc.
-    if (!write_atomic($file, $body)) {
+    if (!tb_write_atomic($file, $body)) {
         fail(500, 'storage_error', '저장에 실패했어요.');
     }
 

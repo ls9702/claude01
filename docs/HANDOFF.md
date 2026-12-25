@@ -1,47 +1,51 @@
 # Trip Board — 세션 핸드오프 문서
 
 > 다음 세션의 Claude에게: 새 작업을 시작하기 전에 이 문서를 끝까지 읽으세요.
-> 이 문서 + `README.md` + `docs/deploy-synology.md`가 프로젝트의 전부를 설명합니다.
+> 이 문서 + `README.md` + `docs/deploy-pi.md`가 프로젝트의 전부를 설명합니다.
 
 ## 1. 프로젝트 한 줄 요약
 
-2인(songlee=S, hoyabom=HB) 전용 여행 계획 PWA. 브레인스토밍 칸반 보드 → 일자별 타임시트(05시 경계) 드래그 배치 → 지도 동선 → 지출/결산 → Gemini AI 도우미 → 드로우 보드(손그림·스티커·사진·컬러 보드·선택/리사이즈·PNG, M52a~M53). 시놀로지 NAS 자가호스팅 + 자동 동기화.
+2인(songlee=S, hoyabom=HB) 전용 여행 계획 PWA. 브레인스토밍 칸반 보드 → 일자별 타임시트(05시 경계) 드래그 배치 → 지도 동선 → 지출/결산 → AI 도우미(Claude, 추천·대화) → 드로우 보드(손그림·스티커·사진·컬러 보드·선택/리사이즈·PNG, M52a~M53). 라즈베리 파이 자가호스팅 + 자동 동기화.
 
-## 2. 운영 현황 (2026-08-24 기준, 실사용 중)
+## 2. 운영 현황 (M56부터 — 라즈베리 파이)
+
+집 서버가 시놀로지 NAS에서 라즈베리 파이 4(Docker) + Cloudflare Tunnel로 바뀌었다. 설치와 운영 순서는 전부 `docs/deploy-pi.md`에 있다. **이 저장소는 공개다 — 실제 도메인, 집 네트워크 주소, 코드, 키를 어느 파일에도 적지 않는다.**
 
 | 항목 | 값 |
 |---|---|
-| **공식 주소** | `https://trip.863ad.co.kr` (Let's Encrypt, 가비아 DNS CNAME → `ls9702.synology.me`) |
-| 보조 주소 | `https://ls9702.synology.me:8443` (구주소, 병행 동작), GitHub Pages `https://ls9702.github.io/claude01/` (백엔드 없음) |
-| NAS 배치 | Web Station 이름기반 가상호스트 443 → `web/travel/` (PHP 7.4 프로필, **curl 확장 필수**) |
-| 서버 파일 | `web/travel/api/{data,ai,image,admin,archive}.php` + `config.php`(SYNC_TOKEN·**ADMIN_TOKEN**·GEMINI_API_KEY·DATA_DIR·**ARCHIVE_DIR** — **git에 없음, NAS에만**) |
-| 자동 설정 | `web/travel/bootstrap-config.json`(주소+토큰, **git에 없음**) — 새 기기 무설정 연결, 주소 변경 시 자동 이행 |
-| 데이터 | **M46부터 세션별**: `api/data/active.json`(`{"active":"<id>"}`) + `api/data/sessions/<id>/{data.json, data.backup.0~4.json, daily/workspace-YYYYMMDD.json(30일, M30), photos/<id>.jpg, session.json(표시명·archived), profiles.json}`. 그 밖에 `api/data/{notice.json, archive-settings.json}`. **업그레이드 후 첫 요청이 옛 `data.json`·`photos/`를 `sessions/default/`로 한 번 옮긴다**(rename, 멱등) |
-| 사진 보관함 | `ARCHIVE_DIR/<관리자가 정한 폴더>/<원본명>` — 계획과 무관, 압축·리사이즈 없음 (M46) |
-| 공유기 | ASUS TUF-AX5400, 정적 포워딩 80/443→192.168.50.2 (5000/5001 DSM용) |
-| 배포 방법 | dist/ 빌드 결과 + (서버 변경 시) api/*.php를 `web/travel/`에 **덮어쓰기**. config.php·data/·bootstrap-config.json은 건드리지 않음. GitHub Pages는 브랜치 push 시 deploy.yml이 자동 처리 |
-| **M46/M47 배포 시 추가 작업** | ①`api/data.php`·`api/image.php` **교체** ②`api/admin.php`·`api/archive.php` **신규 업로드** ③`api/config.php`에 `'ADMIN_TOKEN' => '<긴 랜덤 문자열>'`과 `'ARCHIVE_DIR' => '/volume1/photo/trip-board'`(예시) **두 줄 추가** ④ARCHIVE_DIR 폴더를 만들고 web 사용자에게 쓰기 권한 부여. data/ 이행은 자동 — 손댈 것 없음 |
+| 주소 | 여행마다 도메인 하나. 도메인 → 세션 → 접속 코드의 표는 서버의 `config.php` `SITES`에만 있다 (`server/site.php`) |
+| 보조 주소 | GitHub Pages `https://ls9702.github.io/claude01/` (백엔드 없음 — 화면 확인용) |
+| 컨테이너 | `deploy/pi/`: PHP 8.3 + Apache 하나에 `dist/`와 `server/`. `127.0.0.1:8080`에만 열고 바깥은 터널만. 일반 사용자, 읽기 전용, 권한 0 |
+| 파이의 폴더 | `/srv/trip-board/{config,data,archive,backups}` — 컨테이너는 언제 지워도 된다 |
+| 비밀값 | `config/config.php`(`SITES`의 코드 · `ADMIN_TOKEN` · `ANTHROPIC_API_KEY`). git에도 zip에도 없다 |
+| 누구나 보는 설정 | `config/bootstrap-config.json`(`requireCode` · `aiEnabled` · `googleMapsKey`) — 비밀값 금지 |
+| 데이터 | `data/sessions/<id>/{data.json, data.backup.0~4.json, daily/, photos/, chats/<사람>/<대화>.json, session.json, profiles.json, notice.json, archive-settings.json, ai-rate.json}` |
+| 사진 보관함 | `archive/<관리자가 정한 폴더>/<원본명>` — 압축·리사이즈 없음 |
+| 배포 | zip을 풀고 `docker compose -f deploy/pi/compose.yaml up -d --build` |
+
+**서버를 PHP로 둔 이유(M56에서 재 봤다).** Node·Caddy+fpm·FrankenPHP와 같은 조건으로 비교했다. 느렸던 것은 PHP가 아니라 Apache의 KeepAlive 설정이었고, 끄고 나니 넷의 첫 화면 속도가 모두 0.1초 안쪽이다. Node는 동시에 흐르는 답이 수십 개일 때 유리한데 쓰는 사람이 둘이다. 반대로 다시 쓰면 `data.php`의 잠금·409·백업·`{}` 보존 같은 약속을 옮기다 잃을 위험이 있다. 옮길 일이 생기면 `server/tests/server_test.py`의 `Saving`부터 통과시킬 것.
 
 ## 3. 기술 스택 / 저장소 구조
 
-Vite 7 · React 19 · TS · Tailwind 4(CSS-first `@theme`) · zustand 5 · dnd-kit · Leaflet+OSM · idb-keyval · vite-plugin-pwa. 백엔드는 순수 PHP 3파일(프레임워크·DB·Docker 없음).
+Vite 7 · React 19 · TS · Tailwind 4(CSS-first `@theme`) · zustand 5 · dnd-kit · Leaflet+OSM · idb-keyval · vite-plugin-pwa. 백엔드는 프레임워크도 DB도 없는 PHP이고, AI 절반만 공식 Anthropic SDK를 쓴다(`server/composer.json`).
 
 ```
 src/
   types/models.ts        ← 데이터 계약 (schemaVersion 1 고정, 추가는 optional 필드만!)
   stores/                ← workspaceStore(모든 뮤테이션, run() 패턴)·uiStore·photoBlobs/photoGc·기기별 로컬 스토어들
-  sync/                  ← settings·api·syncEngine(LWW merge, 409)·bootstrap(제로설정+주소이행)·photoSync·exportImport·backup·**session/sessionSwitch(세션 이름공간)·notice**
+  sync/                  ← settings·api·syncEngine(LWW merge, 409)·bootstrap(제로설정+주소이행)·photoSync·exportImport·backup·**session/sessionSwitch(세션 이름공간)·notice·access(접속 코드)**
   admin/                 ← adminApi(admin.php 클라이언트)·keyCheck (M46/M47)
   archive/               ← archiveFiles(순수 규칙)·archiveApi (M46)
   timeline/              ← dayWindow(05시 경계 핵심!)·layout·route·gap·today·dayLabel — 전부 순수함수+테스트
-  ai/                    ← aiClient(프록시 fetch)·prompts·aiSettings — SDK 없음, 키는 서버에만
+  ai/                    ← aiClient(ai.php)·**chatClient(chat.php, SSE)·chatText(답의 작은 마크다운)**·prompts·aiSettings — 키는 서버에만
   profile/               ← 2인 프로필 (song/hoyabom)
   draw/                  ← simplify(RDP+양자화)·geometry(도형·맞힘·글자폭·스냅·스무딩)·transform(리사이즈·마퀴·복붙)·pages(이름·목록·겹침 순서)·limits(용량 경고)·tools(색 41·굵기·스티커·격자·지우개 크기)·**png(내보내기)** — 순수함수+테스트 (M52a~M53)
   components/            ← layout/trips/board/timeline/map/ai/**draw**/common — 디자인 시스템은 index.css @theme + common/formStyles.ts
   utils/                 ← time·money·spend·colors·photos·flights·geo·url…
-server/                  ← data.php·ai.php·image.php·**admin.php·archive.php**·config.sample.php·bootstrap-config.sample.json
+server/                  ← site.php(도메인→세션·접속 코드·원자적 쓰기 — 모두가 쓴다)·data·image·archive·admin·ai·chat·claude.php(Claude 호출·퓨즈)·config.sample.php·tests/
+deploy/pi/               ← Dockerfile·compose·apache.conf·block-lan.sh·backup.sh·import-data.py
 e2e/                     ← Playwright 스펙 + mock-api.ts(전 서버 계약의 인메모리 목)
-docs/                    ← deploy-synology.md(NAS 가이드)·HANDOFF.md(이 문서)
+docs/                    ← deploy-pi.md(설치·운영)·HANDOFF.md(이 문서)
 ```
 
 ## 4. 절대 규칙 (지금까지 전 마일스톤이 지킨 것)
@@ -50,10 +54,10 @@ docs/                    ← deploy-synology.md(NAS 가이드)·HANDOFF.md(이 �
 2. **Playwright 1.56.1 고정** — 컨테이너의 chromium 빌드(1194)와 맞물림. 업그레이드·`playwright install` 금지.
 3. **하루 경계는 05시** (`timeline/dayWindow.ts`): 새벽(00~05시) 엔트리는 전날 창에 표시·집계. 일자 단위 UI는 반드시 windowed 트윈(daySpendWindowed 등) 사용, 달력 트윈은 결산/여행 범위용.
 4. 병합은 엔티티 LWW + 톰스톤(30일 TTL) + 정렬배열 재조정 (`sync/merge.ts`). 사진 바이트는 워크스페이스 JSON 밖(별도 idb + image.php).
-5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1632 / e2e 316** (M55 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
+5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1632 / e2e 316** (M55 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
 6. 테스트ID·문구는 추가만(기존 것 변경 시 해당 스펙 최소 수정 + 커밋 메시지에 기록). 드래그 e2e는 스텝 이동+`--repeat-each` 재확인.
 7. 커밋은 마일스톤 단위, 브랜치 `claude/mobile-macbook-session-sync-xs40tt`, PR 안 만듦. 모델명·세션 링크 외 AI 흔적을 저장소에 남기지 않음(커밋 트레일러는 기존 형식 유지).
-8. 사용자 워크플로우 선호: **블록 단위로 Opus 서브에이전트에 위임**, 메인 세션이 검증·커밋. 큰 변경엔 적대적 검수 패스 추가. 완료 시 NAS 덮어쓰기용 zip 패키지 제공(사용자가 File Station으로 올림).
+8. 사용자 워크플로우 선호: **블록 단위로 Opus 서브에이전트에 위임**, 메인 세션이 검증·커밋. 큰 변경엔 적대적 검수 패스 추가. 완료 시 배포용 zip 패키지 제공.
 9. **매 배포(zip)마다 `src/patchNotes.ts` 맨 앞에 그 회차의 사용자 언어 변경사항을 추가한다 — NEW 배지가 그 id로 뜬다.**
 
 ## 5. 마일스톤 이력 (요약)
@@ -683,5 +687,5 @@ Shift+클릭이 있고, 팝오버를 띄우면 그 다음 클릭이 팝오버 �
 1. claude.ai/code (또는 모바일 앱)에서 **새 세션** 생성 → 저장소 `ls9702/claude01` 연결, 브랜치 `claude/mobile-macbook-session-sync-xs40tt`
 2. 첫 메시지 예시: **"docs/HANDOFF.md 읽고 이어서 진행. 오늘 할 일: ○○○"**
 3. 새 기능은 기존 방식(블록 단위 Opus 위임→검증→커밋→zip 패키지)으로 요청하면 됨
-4. NAS 반영: Claude가 주는 zip을 File Station으로 `web/travel/`에 덮어쓰기 (api/config.php·data/·bootstrap-config.json은 zip에 없으므로 안전)
-5. 토큰·키를 채팅에 올릴 필요 없음 — 전부 NAS의 config.php/bootstrap-config.json에만 존재
+4. 파이 반영: Claude가 주는 zip을 풀고 `docs/deploy-pi.md` 8절대로 다시 올리기 (설정과 데이터는 zip에 없으므로 안전)
+5. 토큰·키를 채팅에 올릴 필요 없음 — 전부 파이의 `config/config.php`에만 존재

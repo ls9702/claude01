@@ -64,7 +64,7 @@ import {
 } from '../../stores/gourmetPref';
 import { pickGourmetColumn } from '../../board/gourmetColumn';
 import type { BoardColumn } from '../../types/models';
-import { matchColumn } from '../ai/AiSuggestSheet';
+import { matchColumn } from '../ai/SuggestionRow';
 import Icon from '../common/Icon';
 import {
   BTN_SIZE_SM,

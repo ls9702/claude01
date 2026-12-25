@@ -39,8 +39,8 @@ return [
      * SITES를 쓰면 필요 없다 — 도메인마다 자기 코드가 있으므로 무시된다.
      *
      * Shared secret the app sends in the `X-Sync-Token` header. Any long random
-     * string; compared with hash_equals, so length is the only thing that
-     * matters. CHANGE THIS.
+     * string of at least 12 letters, digits and symbols; compared with
+     * hash_equals, so length is what matters. CHANGE THIS.
      */
     'SYNC_TOKEN' => 'change-me-to-a-long-random-string',
 
@@ -94,19 +94,19 @@ return [
     'ARCHIVE_DIR' => '/archive',
 
     /**
-     * Google AI Studio key for the AI 도우미 (M11), used only by `ai.php`.
+     * AI 도우미의 키 (M58부터 Claude) — 추천, 장소 찾기, 대화가 쓴다.
      *
-     * Leave it empty and everything else keeps working: `ai.php?ping=1` then
-     * answers `{"ok":true,"ai":false}` and the app hides its ✨ buttons. The
-     * key never reaches the browser — that is the entire point of `ai.php`.
+     * https://platform.claude.com 에서 새로 만든다. 이 파일에만 있고 브라우저로
+     * 내려가지 않는다. 비워 두면 앱이 AI 버튼을 숨기고 나머지는 그대로 돈다.
      *
-     *     https://aistudio.google.com/apikey
+     * 같은 곳에서 두 가지를 함께 해 둔다: 이 키의 작업 공간에 **월 사용 한도**를
+     * 걸고, 웹 검색이 켜져 있는지 본다. 질문 하나가 대략 몇십 원이고, 웹 검색은
+     * 1,000번에 10달러가 따로 붙는다.
+     *
+     * 구글 지도 키는 여기가 아니라 `bootstrap-config.json`에 있다.
      */
-    'GEMINI_API_KEY' => '',
+    'ANTHROPIC_API_KEY' => '',
 
-    /**
-     * Optional: which Gemini model ai.php calls. Leave it out to use the
-     * default (gemini-2.5-flash). Set e.g. 'gemini-2.5-pro' if you prefer.
-     */
-    // 'GEMINI_MODEL' => 'gemini-2.5-flash',
+    /** 여행 하나가 하루에 AI에게 물을 수 있는 횟수. 폭주를 막는 퓨즈다. */
+    // 'AI_DAILY_LIMIT' => 200,
 ];

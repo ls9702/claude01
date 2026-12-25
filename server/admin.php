@@ -109,35 +109,6 @@ function now_ms(): int
     return (int) round(microtime(true) * 1000);
 }
 
-/** Writes bytes atomically: temp file in the same directory, then `rename()`. */
-function write_atomic(string $target, string $contents): bool
-{
-    $tmp = tempnam(dirname($target), '.admin-');
-    if ($tmp === false) {
-        return false;
-    }
-    $handle = fopen($tmp, 'wb');
-    if ($handle === false) {
-        @unlink($tmp);
-        return false;
-    }
-    $ok = fwrite($handle, $contents) === strlen($contents);
-    if ($ok) {
-        fflush($handle);
-    }
-    fclose($handle);
-    if (!$ok) {
-        @unlink($tmp);
-        return false;
-    }
-    @chmod($tmp, 0640);
-    if (!rename($tmp, $target)) {
-        @unlink($tmp);
-        return false;
-    }
-    return true;
-}
-
 /** Reads a small JSON file as an array, or `[]` when it is missing or junk. */
 function read_json_file(string $path): array
 {
@@ -277,7 +248,7 @@ function usage_state(string $dataDir): array
         'diskTotal' => is_float($total) ? (int) $total : 0,
         'at'        => (int) round(microtime(true) * 1000),
     ];
-    write_atomic($cacheFile, json_encode($usage, JSON_UNESCAPED_SLASHES) ?: '{}');
+    tb_write_atomic($cacheFile, json_encode($usage, JSON_UNESCAPED_SLASHES) ?: '{}');
     return $usage;
 }
 
@@ -347,33 +318,21 @@ function list_backups(string $dataDir, string $id): array
  * Configuration
  * ------------------------------------------------------------------ */
 
-$configPath = __DIR__ . '/config.php';
-if (!is_file($configPath)) {
-    fail(500, 'not_configured', 'config.php가 없어요. config.sample.php를 복사하세요.');
-}
-
-$config = require $configPath;
-if (!is_array($config) || !isset($config['DATA_DIR'])) {
-    fail(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
-}
+$config = tb_config(__DIR__ . '/config.php');
 
 // 관리자 코드는 도메인과 무관하게 하나다 — 이 화면은 서버를 가진 사람의 것이라
 // 어느 여행의 주소로 들어와도 모든 세션이 보인다. 도메인은 「지금 이 화면이 어느
 // 여행의 것인가」(활성 표시·공지·보관 폴더)만 정한다 (M56).
 $site       = tb_site($config);
-$adminToken = isset($config['ADMIN_TOKEN']) ? (string) $config['ADMIN_TOKEN'] : '';
+$adminToken = tb_check_code('ADMIN_TOKEN', (string) ($config['ADMIN_TOKEN'] ?? ''));
 $dataDir    = rtrim((string) $config['DATA_DIR'], '/');
 $archiveDir = isset($config['ARCHIVE_DIR']) ? rtrim((string) $config['ARCHIVE_DIR'], '/') : '';
-
-if ($adminToken === '' || $adminToken === 'change-me-to-another-long-random-string') {
-    fail(500, 'not_configured', 'config.php에 ADMIN_TOKEN을 설정해 주세요.');
-}
 
 /* ------------------------------------------------------------------ *
  * Auth — before anything touches the disk
  * ------------------------------------------------------------------ */
 
-tb_require_code($dataDir, $adminToken, $_SERVER['HTTP_X_ADMIN_TOKEN'] ?? '');
+tb_require_code($dataDir, 'admin', $adminToken, $_SERVER['HTTP_X_ADMIN_TOKEN'] ?? '');
 
 if (!is_dir($dataDir) && !@mkdir($dataDir, 0770, true) && !is_dir($dataDir)) {
     fail(500, 'storage_error', 'DATA_DIR을 만들 수 없어요.');
@@ -473,7 +432,7 @@ if ($action === 'create') {
     if (!@mkdir($dir, 0770, true) && !is_dir($dir)) {
         fail(500, 'storage_error', '세션 폴더를 만들 수 없어요.');
     }
-    write_atomic($dir . '/session.json', encode([
+    tb_write_atomic($dir . '/session.json', encode([
         'label'     => $cleanText($request['label'] ?? '', MAX_LABEL_LEN),
         'createdAt' => (int) round(microtime(true) * 1000),
     ]));
@@ -493,7 +452,7 @@ if ($action === 'rename') {
     // strand every open tab. Only the display name moves.
     $meta = read_json_file($dir . '/session.json');
     $meta['label'] = $cleanText($request['label'] ?? '', MAX_LABEL_LEN);
-    if (!write_atomic($dir . '/session.json', encode($meta))) {
+    if (!tb_write_atomic($dir . '/session.json', encode($meta))) {
         fail(500, 'storage_error', '이름을 저장할 수 없어요.');
     }
     respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
@@ -511,7 +470,7 @@ if ($action === 'activate') {
     if (!is_dir($dir) && $id !== DEFAULT_SESSION) {
         fail(404, 'not_found', '그런 세션이 없어요.');
     }
-    if (!write_atomic($dataDir . '/active.json', encode(['active' => $id]))) {
+    if (!tb_write_atomic($dataDir . '/active.json', encode(['active' => $id]))) {
         fail(500, 'storage_error', '활성 세션을 저장할 수 없어요.');
     }
     respond(200, admin_state($dataDir, $archiveDir, $id, $scopeDir, $sites));
@@ -528,7 +487,7 @@ if ($action === 'archive-settings') {
     if (!is_dir($scopeDir)) {
         @mkdir($scopeDir, 0770, true);
     }
-    if (!write_atomic($scopeDir . '/archive-settings.json', encode(['folder' => $folder]))) {
+    if (!tb_write_atomic($scopeDir . '/archive-settings.json', encode(['folder' => $folder]))) {
         fail(500, 'storage_error', '보관함 설정을 저장할 수 없어요.');
     }
     respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
@@ -547,7 +506,7 @@ if ($action === 'lock' || $action === 'unlock') {
     }
     $meta = read_json_file($dir . '/session.json');
     $meta['archived'] = $action === 'lock';
-    if (!write_atomic($dir . '/session.json', encode($meta))) {
+    if (!tb_write_atomic($dir . '/session.json', encode($meta))) {
         fail(500, 'storage_error', '보관 상태를 저장할 수 없어요.');
     }
     respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
@@ -562,7 +521,7 @@ if ($action === 'notice') {
     if (!is_dir($scopeDir)) {
         @mkdir($scopeDir, 0770, true);
     }
-    if (!write_atomic($scopeDir . '/notice.json', encode($payload))) {
+    if (!tb_write_atomic($scopeDir . '/notice.json', encode($payload))) {
         fail(500, 'storage_error', '공지를 저장할 수 없어요.');
     }
     respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
@@ -599,7 +558,7 @@ if ($action === 'profiles') {
         }
     }
 
-    if (!write_atomic($dir . '/profiles.json', encode($out === [] ? new stdClass() : $out))) {
+    if (!tb_write_atomic($dir . '/profiles.json', encode($out === [] ? new stdClass() : $out))) {
         fail(500, 'storage_error', '프로필을 저장할 수 없어요.');
     }
     respond(200, admin_state($dataDir, $archiveDir, $active, $scopeDir, $sites));
@@ -649,7 +608,7 @@ if ($action === 'restore') {
     // A way back, kept **outside** daily/ so the 30-day prune cannot reach it
     // and so it never shows up in the restore list as if it were a snapshot.
     if ($currentRaw !== false) {
-        write_atomic(
+        tb_write_atomic(
             sprintf('%s/pre-restore-%d.json', $dir, (int) round(microtime(true) * 1000)),
             (string) $currentRaw,
         );
@@ -675,7 +634,7 @@ if ($action === 'restore') {
         'data'       => $snapDecoded->data,
     ]);
 
-    if (!write_atomic($dataFile, $restored)) {
+    if (!tb_write_atomic($dataFile, $restored)) {
         flock($lock, LOCK_UN);
         fclose($lock);
         fail(500, 'storage_error', '복원에 실패했어요.');

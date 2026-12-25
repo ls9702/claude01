@@ -22,7 +22,7 @@ export interface SyncSettings {
   /**
    * Base URL that `data.php` sits under — `/api` when the app is served from
    * the same Synology Web Station host, or a full
-   * `https://xxx.synology.me/travel/api` from anywhere else. No trailing slash
+   * `https://osaka.example.com/api` from anywhere else. No trailing slash
    * required; {@link normalizeBaseUrl} trims one.
    */
   baseUrl: string;

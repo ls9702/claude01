@@ -39,12 +39,6 @@ export interface UiState {
    */
   focusCardId?: string;
   /**
-   * Same one-shot handoff pattern for the AI 추천 sheet — the 질문 시트's
-   * 「카드로 만들기」 sends the typed text here, the 보드 opens AI 추천 with it
-   * prefilled and clears the field (M17).
-   */
-  aiSuggestPrefill?: string;
-  /**
    * 열려 있는 드로우 페이지 (M52a). **URL이 주인**이다 — `HashSync`가
    * `#/draw/<pageId>`와 이 값을 양방향으로 묶으므로, 새로고침해도 보던 페이지가
    * 그대로 열리고 링크를 보내면 그 페이지가 열린다. 그래서 `uiPersist`에는
@@ -66,8 +60,6 @@ export interface UiState {
    */
   openDrawPage: (pageId: string) => void;
   focusCard: (cardId?: string) => void;
-  requestAiSuggest: (prefill: string) => void;
-  clearAiSuggestPrefill: () => void;
 }
 
 const restored = loadActiveIds();
@@ -92,8 +84,6 @@ export const useUiStore = create<UiState>()((set) => ({
   setActiveDrawPage: (pageId) => set({ activeDrawPageId: pageId }),
   openDrawPage: (pageId) => set({ activeTab: 'draw', activeDrawPageId: pageId }),
   focusCard: (cardId) => set({ focusCardId: cardId }),
-  requestAiSuggest: (prefill) => set({ aiSuggestPrefill: prefill, activeTab: 'board' }),
-  clearAiSuggestPrefill: () => set({ aiSuggestPrefill: undefined }),
 }));
 
 useUiStore.subscribe((state) =>

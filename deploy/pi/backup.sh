@@ -18,8 +18,13 @@ FILE="$OUT/trip-board-$(date +%Y%m%d).tar.gz"
 
 mkdir -p "$OUT"
 # 저장은 전부 「임시 파일 → rename」이라 쓰는 중에 묶어도 반쪽 파일이 들지 않는다.
-tar -C "$HOME_DIR" --exclude='.auth-failures.json' --exclude='ai-rate-*' \
-    --exclude='.data-*' --exclude='.photo-*' -czf "$FILE.tmp" data
+# 묶는 동안 누가 저장하면 tar는 「파일이 바뀌었다」며 1로 끝난다. 방금 말한 이유로
+# 그건 실패가 아니다. 2부터가 진짜 실패다.
+trap 'rm -f -- "$FILE.tmp"' EXIT
+rc=0
+tar -C "$HOME_DIR" --exclude='.auth-failures.json' --exclude='ai-rate*' --exclude='.ai-slot-*' \
+    --exclude='.data-*' --exclude='.photo-*' -czf "$FILE.tmp" data || rc=$?
+[ "$rc" -le 1 ] || exit "$rc"
 gzip -t "$FILE.tmp"
 mv "$FILE.tmp" "$FILE"
 

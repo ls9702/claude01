@@ -4,12 +4,12 @@
  * Nominatim은 한국어 음차·별명에 약하다. 「츠텐카쿠」(通天閣)도 「글리코상」
  * (도톤보리의 글리코 간판)도 OSM에는 그 이름으로 들어 있지 않아서 검색 결과가
  * 0건이 된다. 사람이 부르는 이름을 실제 장소로 옮기는 일은 지명 색인이 아니라
- * 모델이 잘하는 일이라, 그 한 단계만 Gemini에게 맡긴다.
+ * 모델이 잘하는 일이라, 그 한 단계만 AI에게 맡긴다.
  *
  * ## 왜 grounding이 아니라 스키마인가
  *
- * `ai.php`는 `responseSchema`와 `google_search`를 함께 보내지 못한다(M11). 둘 중
- * 하나를 골라야 하는데, 기본값은 **스키마 쪽**이다.
+ * `ai.php`는 스키마와 웹 검색을 함께 걸지 않는다(M11). 둘 중 하나를 골라야
+ * 하는데, 기본값은 **스키마 쪽**이다.
  *
  *  - 좌표는 파싱이 전부다. 스키마가 있으면 `{places:[{lat,lng,…}]}`가 그대로
  *    오지만, grounding 답은 산문이라 매번 정규식으로 긁어내야 한다.
@@ -22,9 +22,8 @@
  * 작은 가게는 검색이 답을 알고, 그때는 느린 편이 없는 것보다 낫다. 재시도까지
  * 빈손이면 호출자가 Nominatim으로 내려간다(`map/placeSearch.ts`).
  *
- * `kind`는 새로 만들지 않고 기존 `ask`를 쓴다 — 서버는 kind를 세 개만 받으므로
- * 새 kind는 `server/ai.php` 변경(=NAS 재배포)을 뜻하는데, 이 기능에 서버가 더
- * 해줄 일은 없다.
+ * `kind`는 새로 만들지 않고 기존 `ask`를 쓴다 — 이 기능에 서버가 더 해줄 일이
+ * 없다.
  */
 
 import type { GeoPoint } from '../types/models';
@@ -95,10 +94,9 @@ export const PLACES_SYSTEM =
   '아무것도 찾지 못하면 빈 목록을 돌려줘요.';
 
 /**
- * {@link PlaceCandidate}를 고정하는 Gemini `responseSchema`.
+ * {@link PlaceCandidate}를 고정하는 JSON Schema.
  *
- * `propertyOrdering`은 `SUGGEST_SCHEMA`와 같은 이유로 있다: 생성 순서가 고정되면
- * 두 답을 눈으로 비교할 수 있다.
+ * 규칙은 `SUGGEST_SCHEMA`와 같다: 모든 객체를 닫고, JSON Schema 밖의 낱말은 쓰지 않는다.
  */
 export const PLACES_SCHEMA = {
   type: 'object',
@@ -115,11 +113,12 @@ export const PLACES_SCHEMA = {
           lng: { type: 'number' },
         },
         required: ['name', 'lat', 'lng'],
-        propertyOrdering: ['name', 'localName', 'locality', 'lat', 'lng'],
+        additionalProperties: false,
       },
     },
   },
   required: ['places'],
+  additionalProperties: false,
 } as const;
 
 /**

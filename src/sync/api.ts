@@ -136,7 +136,7 @@ export type PushResult =
 const MESSAGES: Record<SyncErrorKind, string> = {
   unconfigured: '동기화 주소가 설정되지 않았어요',
   network: '서버에 연결할 수 없어요',
-  auth: '토큰이 올바르지 않아요',
+  auth: '접속 코드가 맞지 않아요',
   server: '서버가 오류를 돌려줬어요',
   parse: '서버 응답을 이해할 수 없어요',
   locked: '보관된 세션이라 저장되지 않아요 (읽기 전용)',
@@ -194,8 +194,15 @@ async function request(url: string, settings: SyncSettings, init: RequestInit): 
 
 /** Turns a non-2xx status into the right {@link SyncError}. */
 function statusError(response: Response): SyncError {
-  if (response.status === 401 || response.status === 403) {
+  // 401만이다 (M56). 우리 서버는 403을 보내지 않으므로, 403이 온다면 중간에 선
+  // Cloudflare가 막은 것이다 — 멀쩡한 코드를 의심해 다시 묻게 하면 안 된다.
+  if (response.status === 401) {
     return new SyncError('auth', MESSAGES.auth, response.status);
+  }
+  // 터널 너머의 서버가 꺼져 있으면 Cloudflare가 대신 대답한다(502·520~530). 그건
+  // 오류가 아니라 「서버에 닿지 않음」이고, 다시 이어지면 저절로 풀린다.
+  if (response.status === 502 || (response.status >= 520 && response.status <= 530)) {
+    return new SyncError('network', MESSAGES.network, response.status);
   }
   if (response.status === 423) {
     return new SyncError('locked', MESSAGES.locked, response.status);

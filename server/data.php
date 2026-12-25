@@ -2,10 +2,9 @@
 /**
  * Trip Board — the entire sync backend.
  *
- * One file, one JSON blob on disk, one shared token. It is meant for a
- * low-spec Synology NAS running Web Station's plain PHP handler: no database,
- * no Composer, no Docker, no framework. If this file and `config.php` are
- * readable by the web server, sync works.
+ * One JSON blob on disk per trip, one code per trip. It is meant for a
+ * low-spec home server running plain PHP: no database, no framework, no
+ * library. Who may come in and which trip they get is `site.php`'s job.
  *
  * ## Contract
  *
@@ -290,42 +289,20 @@ function migrate_legacy_sessions(string $dataDir): void
 }
 
 /* ------------------------------------------------------------------ *
- * Configuration
+ * Configuration & auth — before anything touches the disk (M56 — site.php)
  * ------------------------------------------------------------------ */
 
-$configPath = __DIR__ . '/config.php';
-if (!is_file($configPath)) {
-    fail(500, 'not_configured', 'config.php가 없어요. config.sample.php를 복사하세요.');
-}
-
-/** @var array{SYNC_TOKEN:string, DATA_DIR:string} $config */
-$config = require $configPath;
-
-if (!is_array($config) || !isset($config['DATA_DIR'])) {
-    fail(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
-}
-
-// 도메인이 여행을 정하고, 그 여행이 접속 코드를 정한다 (M56 — site.php).
-$site = tb_site($config);
-
-$syncToken = $site['token'];
-$dataDir   = rtrim((string) $config['DATA_DIR'], '/');
-
-if ($syncToken === '' || $syncToken === 'change-me-to-a-long-random-string') {
-    fail(500, 'not_configured', 'SYNC_TOKEN을 바꿔주세요.');
-}
-
-/* ------------------------------------------------------------------ *
- * Auth — before anything touches the disk
- * ------------------------------------------------------------------ */
-
-tb_require_code($dataDir, $syncToken, $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '');
+['config' => $config, 'site' => $site, 'dataDir' => $dataDir] = tb_enter(__DIR__ . '/config.php');
 
 /* ------------------------------------------------------------------ *
  * Which session (M46) — after auth, because it touches the disk
  * ------------------------------------------------------------------ */
 
-migrate_legacy_sessions($dataDir);
+// 도메인이 여행을 정하는 서버에는 옛 모양이 없다 — 옮기면 아무도 못 여는 빈
+// `default`만 생긴다. 옛 데이터는 deploy/pi/import-data.py가 가져온다.
+if (!$site['fixed']) {
+    migrate_legacy_sessions($dataDir);
+}
 
 $sessionId  = $site['session'] ?? active_session($dataDir);
 $sessionDir = session_dir($dataDir, $sessionId);
@@ -366,44 +343,6 @@ function read_envelope(string $dataFile): ?object
         return null;
     }
     return $parsed;
-}
-
-/**
- * Writes the envelope atomically: a temp file in the same directory, fsync'd,
- * then renamed over the target. The rename is what makes it atomic, so the
- * temp file must live on the same filesystem — hence `$dataDir`, not sys temp.
- */
-function write_atomic(string $target, string $contents): bool
-{
-    $dir = dirname($target);
-    $tmp = tempnam($dir, '.data-');
-    if ($tmp === false) {
-        return false;
-    }
-
-    $handle = fopen($tmp, 'wb');
-    if ($handle === false) {
-        @unlink($tmp);
-        return false;
-    }
-
-    $ok = fwrite($handle, $contents) === strlen($contents);
-    if ($ok) {
-        fflush($handle);
-    }
-    fclose($handle);
-
-    if (!$ok) {
-        @unlink($tmp);
-        return false;
-    }
-
-    @chmod($tmp, 0640);
-    if (!rename($tmp, $target)) {
-        @unlink($tmp);
-        return false;
-    }
-    return true;
 }
 
 /* ------------------------------------------------------------------ *
@@ -575,7 +514,7 @@ if ($encoded === false) {
 // 이유로든 실패해도 본 저장은 계속된다 — 백업이 저장을 막으면 본말전도다.
 daily_snapshot($sessionDir, $dataFile);
 
-if (!write_atomic($dataFile, $encoded)) {
+if (!tb_write_atomic($dataFile, $encoded)) {
     $unlock();
     fail(500, 'storage_error', '저장에 실패했어요.');
 }
@@ -583,7 +522,7 @@ if (!write_atomic($dataFile, $encoded)) {
 // Rotating history: the last BACKUP_SLOTS versions stay on disk under
 // predictable names, so a bad merge can be undone by hand with `cp`.
 $backup = sprintf('%s/data.backup.%d.json', $sessionDir, $version % BACKUP_SLOTS);
-write_atomic($backup, $encoded);
+tb_write_atomic($backup, $encoded);
 
 $unlock();
 respond(200, [

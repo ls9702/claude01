@@ -47,7 +47,7 @@ import { merge, workspaceEquals } from './merge';
 import { uploadPendingPhotos } from './photoSync';
 import { nextPollDelay } from './poll';
 import { loadServerSession } from './session';
-import { adoptServerSession } from './sessionSwitch';
+import { adoptServerSession, isFirstContact } from './sessionSwitch';
 import { isConfigured, loadSettings, type SyncSettings } from './settings';
 
 /** How long the workspace has to stay quiet before we push it. */
@@ -185,6 +185,7 @@ async function pushLoop(settings: SyncSettings, baseVersion: number): Promise<vo
 async function pullMerge(settings: SyncSettings): Promise<void> {
   const { session, envelope: remote } = await fetchWorkspace(settings);
 
+  const first = isFirstContact();
   // 세션 (M46), before anything is merged: adopting swaps this device into the
   // named namespace, which is what makes the merge below legal. A no-op when
   // the session has not moved, and when the server does not name one at all.
@@ -208,7 +209,11 @@ async function pullMerge(settings: SyncSettings): Promise<void> {
   // entity the restore removed straight back in. So a stamp this device has not
   // acted on is adopted **whole**, exactly once — `lastRestoredAt` is persisted
   // so a reload does not re-adopt it over everything edited since.
+  //
+  // 서버를 처음 만난 기기는 예외다 (M56): 되돌리기 전의 사본을 들고 있을 리 없고,
+  // 여기 있는 것은 아직 아무 데도 올라간 적 없는 여행이다. 덮으면 그대로 사라진다.
   const restoredAt = remote.restoredAt ?? 0;
+  if (first && restoredAt > 0) sync().markRestoreAdopted(restoredAt);
   if (restoredAt > 0 && restoredAt > sync().lastRestoredAt) {
     workspace().replaceWorkspace(remote.data);
     workspace().setDirty(false);

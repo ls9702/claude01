@@ -22,7 +22,8 @@
  * What must *never* happen is a merge across sessions: two groups' trips folded
  * together by LWW is not a conflict anyone can undo. So there is no code here
  * that combines two namespaces, and the switch in `sessionSwitch.ts` replaces
- * rather than merges.
+ * rather than merges. (예외가 하나 있다 — 아직 **어느 세션에도 속한 적 없는** 사본은
+ * 처음 만난 세션으로 데려간다. 그건 섞는 것이 아니라 집을 찾아 주는 것이다.)
  *
  * `localStorage` because this is per-device and must never travel to the server
  * and back — the same reasoning, and the same defensiveness, as `settings.ts`.
@@ -103,6 +104,15 @@ export function loadServerSession(): string {
     return isValidSessionId(stored) ? stored : DEFAULT_SESSION_ID;
   } catch {
     return DEFAULT_SESSION_ID;
+  }
+}
+
+/** 서버가 이 기기에게 세션을 한 번이라도 알려 준 적이 있는가 (M56). */
+export function hasServerSession(): boolean {
+  try {
+    return isValidSessionId(storage()?.getItem(SESSION_KEY));
+  } catch {
+    return false;
   }
 }
 

@@ -12,3 +12,5 @@ server/data/
 *.local
 .DS_Store
 .vite
+server/vendor/
+__pycache__/

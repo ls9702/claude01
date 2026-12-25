@@ -194,35 +194,11 @@ function write_atomic(string $target, string $contents): bool
 }
 
 /* ------------------------------------------------------------------ *
- * Configuration
+ * Configuration & auth — before anything touches the disk (M56 — site.php)
  * ------------------------------------------------------------------ */
 
-$configPath = __DIR__ . '/config.php';
-if (!is_file($configPath)) {
-    fail(500, 'not_configured', 'config.php가 없어요. config.sample.php를 복사하세요.');
-}
-
-$config = require $configPath;
-if (!is_array($config) || !isset($config['DATA_DIR'])) {
-    fail(500, 'not_configured', 'config.php에 DATA_DIR이 필요해요.');
-}
-
-// 도메인이 여행을 정하고, 그 여행이 접속 코드를 정한다 (M56 — site.php).
-$site = tb_site($config);
-
-$syncToken  = $site['token'];
-$dataDir    = rtrim((string) $config['DATA_DIR'], '/');
+['config' => $config, 'site' => $site, 'dataDir' => $dataDir] = tb_enter(__DIR__ . '/config.php');
 $archiveDir = isset($config['ARCHIVE_DIR']) ? rtrim((string) $config['ARCHIVE_DIR'], '/') : '';
-
-if ($syncToken === '' || $syncToken === 'change-me-to-a-long-random-string') {
-    fail(500, 'not_configured', 'SYNC_TOKEN을 바꿔주세요.');
-}
-
-/* ------------------------------------------------------------------ *
- * Auth — before anything touches the disk
- * ------------------------------------------------------------------ */
-
-tb_require_code($dataDir, $syncToken, $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
@@ -329,6 +305,9 @@ if ($body === false || $body === '') {
 }
 if (strlen($body) > MAX_BODY_BYTES) {
     fail(413, 'payload_too_large', '사진 한 장이 너무 커요 (최대 64MB).');
+}
+if (tb_truncated($body)) {
+    fail(400, 'truncated', '사진이 끝까지 도착하지 않았어요. 다시 보내 주세요.');
 }
 
 $dir = $archiveDir . '/' . $folder;

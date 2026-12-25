@@ -33,12 +33,50 @@ import { useUiStore } from '../stores/uiStore';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { emptyWorkspace } from '../types/models';
 import { resetPhotoMisses } from './photoSync';
+import { merge } from './merge';
 import {
+  hasServerSession,
   isValidSessionId,
   loadServerSession,
   saveServerSession,
   workspaceStorageKey,
 } from './session';
+
+/**
+ * 이 기기가 서버를 **처음** 만나는 중인가 (M56).
+ *
+ * 그렇다면 여기 있는 여행은 어느 세션의 것도 아니다 — 코드를 넣기 전에 가져온
+ * 백업이거나, 「나중에」를 누르고 만든 여행이다. 세션 id만으로는 모자란다: M56
+ * 이전의 기기는 `default`를 따로 적지 않았으므로, 동기화한 적이 있는지도 본다.
+ */
+export const isFirstContact = (): boolean =>
+  !hasServerSession() && useSyncStore.getState().lastSyncedAt === undefined;
+
+/**
+ * 처음 만난 세션으로 이 기기의 여행을 데려간다.
+ *
+ * 이 길이 없던 때는 `default`가 아닌 세션을 만나는 순간 화면이 텅 비었다. 데이터는
+ * 옛 이름공간에 남아 있었지만 꺼내 볼 화면이 없었고, 상단에는 「동기화됨」이 떴다.
+ */
+async function carryInto(nextId: string): Promise<void> {
+  const workspace = useWorkspaceStore;
+  const carried = workspace.getState().workspace;
+  const oldKey = workspaceStorageKey(loadServerSession());
+  const key = workspaceStorageKey(nextId);
+
+  workspace.persist.setOptions({ name: key });
+  if (await idbStorage.getItem(key)) {
+    await workspace.persist.rehydrate();
+    workspace.getState().replaceWorkspace(merge(workspace.getState().workspace, carried));
+  } else {
+    // 값은 그대로지만 `dirty`를 켜서 새 이름으로 적고, 서버에도 올리게 한다.
+    workspace.getState().replaceWorkspace(carried);
+  }
+
+  // 새 자리에 적힌 것을 확인하고서야 옛 자리를 비운다. 남겨 두면 언젠가 이 기기가
+  // `default`를 만났을 때 그쪽에 섞여 들어간다.
+  if (await idbStorage.getItem(key)) await idbStorage.removeItem(oldKey);
+}
 
 /**
  * Moves this device into `nextId`. Resolves `true` when it actually moved.
@@ -49,7 +87,20 @@ import {
  */
 export async function adoptServerSession(nextId: string | null | undefined): Promise<boolean> {
   if (!isValidSessionId(nextId)) return false;
-  if (nextId === loadServerSession()) return false;
+  const first = isFirstContact();
+  if (nextId === loadServerSession()) {
+    // `default`도 적어 둔다: 다음에 세션이 바뀌면 그때는 「처음」이 아니다.
+    saveServerSession(nextId);
+    return false;
+  }
+
+  if (first && Object.keys(useWorkspaceStore.getState().workspace.trips).length > 0) {
+    await carryInto(nextId);
+    saveServerSession(nextId);
+    useServerStateStore.setState({ session: nextId });
+    useSyncStore.getState().setServerVersion(0);
+    return true;
+  }
 
   const workspace = useWorkspaceStore;
   const key = workspaceStorageKey(nextId);

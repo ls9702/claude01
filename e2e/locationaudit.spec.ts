@@ -15,7 +15,7 @@ import { startMockApi, type MockApi } from './mock-api';
  *     한 번에 전부다.
  *  4. AI가 꺼져 있으면 줄은 눌리지 않고 **이유를 말한다**.
  *
- * 네트워크는 양쪽 다 가짜다: Gemini 자리에는 `mock-api.ts`가, Nominatim 자리에는
+ * 네트워크는 양쪽 다 가짜다: AI 자리에는 `mock-api.ts`가, Nominatim 자리에는
  * 검색어별로 답이 다른 라우트 스텁이 앉는다.
  */
 

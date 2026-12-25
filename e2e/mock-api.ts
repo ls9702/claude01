@@ -12,7 +12,8 @@ import type { AddressInfo } from 'node:net';
  *              GET           → 200 {version, updatedAt, data} | 404 {error}
  *              PUT           → 200 {version, updatedAt} | 409 {version, …, data}
  *   /ai.php    GET  ?ping=1  → 200 {ok:true, ai:true|false}
- *              POST          → 200 <a canned Gemini generateContent body>
+ *              POST          → 200 {text, json?, citations}
+ *   /chat.php  GET ?profile=[&id=] · DELETE · POST → text/event-stream (M58)
  *   /image.php GET  ?id=     → 200 image/jpeg <bytes> | 404 {error}
  *              PUT  ?id=     → 200 {ok:true}          | 413 {error}
  *              DELETE ?id=   → 200 {ok:true}   (idempotent, as in the original)
@@ -22,11 +23,10 @@ import type { AddressInfo } from 'node:net';
  *              POST ?name=   → 200 {ok, path, bytes}   | 400 {error}
  *   any        → 401 without a matching `X-Sync-Token`
  *
- * The AI half answers with **canned Gemini-shaped bodies**, not with Gemini:
- * an e2e run must not depend on a network, a key or a model's mood. What is
- * exercised is everything between the button and the proxy — the capability
- * ping, the request shape, the `candidates[0].content.parts[].text` unwrapping,
- * the JSON-schema parse, and the grounding citations.
+ * The AI half answers with **canned bodies**, not with a model: an e2e run must
+ * not depend on a network, a key or a model's mood. What is exercised is
+ * everything between the button and the proxy — the capability ping, the request
+ * shape, the streamed chat, the schema'd answer and the citations.
  *
  * It is started per-spec from `test.beforeAll` rather than being wired into
  * Playwright's `webServer`, because only two specs need it and a global server
@@ -51,6 +51,13 @@ export interface MockAiCall {
   system?: string;
   schema?: unknown;
   grounding?: boolean;
+}
+
+/** One question the chat half of the mock received (M58). */
+export interface MockChatCall {
+  profile: string;
+  text: string;
+  context: string;
 }
 
 /** How the mock answers a 장소 검색 call (M28). */
@@ -100,6 +107,16 @@ export interface MockApi {
   puts: () => number;
   /** Every `POST /ai.php` body the mock has seen, oldest first. */
   aiCalls: () => MockAiCall[];
+  /** Every question `POST /chat.php` has seen, oldest first (M58). */
+  chatCalls: () => MockChatCall[];
+  /** 답을 반만 흘리고 기다린다. `drop`이면 그 자리에서 연결까지 끊는다. */
+  holdChat: (drop?: boolean) => void;
+  /** 붙들어 둔 답들을 마저 쓴다. */
+  releaseChat: () => void;
+  /** 다음 질문들을 429로 거절한다 — 하루 한도를 다 쓴 서버. `null`이면 푼다. */
+  setChatRefusal: (detail: string | null) => void;
+  /** 다음 답들이 쓰다가 실패한다 — 붐비는 AI. 질문은 대화에 남지 않는다. */
+  setChatFailure: (detail: string | null) => void;
   /** What `GET /ai.php?ping=1` reports. Flip it to test the no-key path. */
   setAiAvailable: (available: boolean) => void;
   /**
@@ -158,19 +175,17 @@ export interface MockApi {
   stop: () => Promise<void>;
 }
 
-/** Wraps text the way `generateContent` does, so the client unwraps it for real. */
-function geminiText(parts: string[], groundingChunks?: { title: string; uri: string }[]): unknown {
-  const candidate: Record<string, unknown> = {
-    content: { role: 'model', parts: parts.map((text) => ({ text })) },
-    finishReason: 'STOP',
-  };
-  if (groundingChunks) {
-    candidate.groundingMetadata = {
-      webSearchQueries: ['오사카 비 오는 날'],
-      groundingChunks: groundingChunks.map((web) => ({ web })),
-    };
-  }
-  return { candidates: [candidate], modelVersion: 'gemini-2.0-flash' };
+/** What `ai.php` answers: text always, `json` only when a schema was asked for. */
+function aiAnswer(text: string, schema?: unknown): unknown {
+  return { text, ...(schema ? { json: JSON.parse(text) as unknown } : {}), citations: [] };
+}
+
+/** One stored conversation — the shape `chat.php` keeps on disk. */
+interface MockChat {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: Record<string, unknown>[];
 }
 
 /**
@@ -230,14 +245,27 @@ const ADDRESS_PROMPT_MARKER = '주소 확인 장소:';
 /** What the model says when it has no address to give — no 번지, so no address. */
 const NO_ADDRESS_ANSWER = '확실하지 않아서 정확한 주소를 알려 드리기 어려워요.';
 
-const CANNED_REVIEW = [
-  '- 첫날 오전에 일정이 세 개 겹쳐 있어요. 하나를 오후로 옮기면 숨통이 트여요.',
-  '- 난바에서 우메다로 갔다가 다시 난바로 돌아와요. 순서를 묶으면 이동이 한 번 줄어요.',
-  '- 14:00~17:00이 비어 있어요. 근처 카페나 상점가를 넣어 두면 좋아요.',
-].join('\n');
-
 const CANNED_ANSWER =
   '비 오는 날에는 우메다 스카이빌딩 실내 전망대와 가이유칸 수족관을 추천해요. 둘 다 지하철역에서 바로 이어져요.';
+
+/** 대화의 답들 — 질문에 이 낱말이 들어 있으면 이 답. 없으면 첫 줄 (M58). */
+const CANNED_CHAT: [string, Record<string, unknown> & { text: string }][] = [
+  [
+    '비 오는',
+    {
+      text: '비 오는 날에는 **우메다 스카이빌딩**을 추천해요.\n\n- 실내 전망대가 있어요\n- 지하철역에서 바로 이어져요',
+      citations: [
+        { title: '오사카 관광 공식 사이트', uri: 'https://osaka-info.jp/' },
+        { title: '가이유칸', uri: 'https://www.kaiyukan.com/' },
+      ],
+    },
+  ],
+  [
+    '검토',
+    { text: '- 첫날 오전에 일정이 세 개 겹쳐 있어요.\n- 14:00~17:00이 비어 있어요. 근처 카페를 넣어 보세요.' },
+  ],
+  ['담아', { text: '이런 곳은 어때요?', cards: CANNED_SUGGESTIONS.suggestions }],
+];
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 
@@ -335,6 +363,15 @@ export async function startMockApi(
   /** 장소(프롬프트 조각) → 주소 되묻기에 주는 답 (M37). */
   const addressOverrides = new Map<string, string | 'error'>();
   let aiCalls: MockAiCall[] = [];
+  /** 프로필 → 그 사람의 대화들 (M58). */
+  const chats = new Map<string, MockChat[]>();
+  /** 아직 다 쓰지 않은 답 — 대화 id → 끝맺는 손잡이. */
+  const chatAnswers = new Map<string, (stopped: boolean) => void>();
+  let chatCalls: MockChatCall[] = [];
+  let chatHold = false;
+  let chatDrop = false;
+  let chatFailure: string | null = null;
+  let chatRefusal: string | null = null;
 
   const CORS = {
     'Access-Control-Allow-Origin': '*',
@@ -543,6 +580,91 @@ export async function startMockApi(
     });
   }
 
+  /* --- chat.php (M58) ------------------------------------------------ */
+  function handleChat(req: IncomingMessage, res: ServerResponse, url: URL): void {
+    const profile = url.searchParams.get('profile') ?? '';
+    const id = url.searchParams.get('id');
+    const mine = chats.get(profile) ?? [];
+    const chat = mine.find((row) => row.id === id);
+    const summary = (row: MockChat) => ({ id: row.id, title: row.title, updatedAt: row.updatedAt });
+
+    if (id !== null && !chat) {
+      send(res, 404, { error: 'not_found', detail: '그 대화를 찾을 수 없어요.' });
+      return;
+    }
+    if (req.method === 'GET') {
+      if (chat) {
+        const pending = chatAnswers.has(chat.id);
+        send(res, 200, { ...summary(chat), messages: chat.messages, pending });
+      } else {
+        send(res, 200, { chats: [...mine].reverse().map(summary) });
+      }
+      return;
+    }
+    if (req.method === 'DELETE') {
+      chats.set(profile, mine.filter((row) => row.id !== id));
+      send(res, 200, { ok: true });
+      return;
+    }
+    if (url.searchParams.has('stop')) {
+      if (chat) chatAnswers.get(chat.id)?.(true);
+      send(res, 200, { ok: true });
+      return;
+    }
+
+    void readBody(req).then((raw) => {
+      const input = JSON.parse(raw ?? '{}') as { text: string; context: string };
+      chatCalls = [...chatCalls, { profile, ...input }];
+      if (chatRefusal !== null) {
+        send(res, 429, { error: 'daily_limit', detail: chatRefusal });
+        return;
+      }
+      const row: MockChat = chat ?? {
+        id: `c${chatCalls.length}`,
+        title: input.text.slice(0, 40),
+        updatedAt: Date.now(),
+        messages: [],
+      };
+      if (!chat) chats.set(profile, [...mine, row]);
+      row.messages.push({ role: 'user', text: input.text, at: Date.now() });
+
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', ...CORS });
+      const emit = (event: unknown): void => {
+        if (!res.writableEnded && !res.destroyed) res.write(`data: ${JSON.stringify(event)}\n\n`);
+      };
+      emit({ type: 'start', chat: summary(row) });
+      if (chatFailure !== null) {
+        if (chat) row.messages.pop();
+        else chats.set(profile, mine);
+        emit({ type: 'error', detail: chatFailure });
+        res.end();
+        return;
+      }
+      emit({ type: 'searching', query: '오사카 실내 명소' });
+
+      const answer = CANNED_CHAT.find(([needle]) => input.text.includes(needle))?.[1] ?? CANNED_CHAT[0][1];
+      const [head, tail] = [answer.text.slice(0, 12), answer.text.slice(12)];
+      emit({ type: 'text', text: head });
+
+      // 답은 `finish`가 불릴 때까지 미완성이다 — 연결이 끊겨도 부르는 쪽은 서버다.
+      const finish = (stopped: boolean): void => {
+        if (!chatAnswers.delete(row.id)) return;
+        const message = stopped
+          ? { role: 'assistant', text: head, at: Date.now(), stopped: true }
+          : { role: 'assistant', at: Date.now(), ...answer };
+        row.messages.push(message);
+        row.updatedAt = Date.now();
+        if (!stopped) emit({ type: 'text', text: tail });
+        emit({ type: 'done', chat: summary(row), message });
+        res.end();
+      };
+      chatAnswers.set(row.id, finish);
+      // 앞부분이 화면에 닿은 뒤에 끊는다 — 지하철이 터널로 들어가는 순간처럼.
+      if (chatDrop) setTimeout(() => res.destroy(), 300);
+      if (!chatHold) finish(false);
+    });
+  }
+
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
 
@@ -551,10 +673,11 @@ export async function startMockApi(
       return;
     }
     const isAi = url.pathname.endsWith('/ai.php');
+    const isChat = url.pathname.endsWith('/chat.php');
     const isImage = url.pathname.endsWith('/image.php');
     const isAdmin = url.pathname.endsWith('/admin.php');
     const isArchive = url.pathname.endsWith('/archive.php');
-    if (!isAi && !isImage && !isAdmin && !isArchive && !url.pathname.endsWith('/data.php')) {
+    if (!isAi && !isChat && !isImage && !isAdmin && !isArchive && !url.pathname.endsWith('/data.php')) {
       send(res, 404, { error: 'not_found' });
       return;
     }
@@ -657,6 +780,11 @@ export async function startMockApi(
       return;
     }
 
+    if (isChat) {
+      handleChat(req, res, url);
+      return;
+    }
+
     if (isAi) {
       if (req.method === 'GET') {
         if (!url.searchParams.has('ping')) {
@@ -698,11 +826,11 @@ export async function startMockApi(
           send(
             res,
             200,
-            geminiText([
+            aiAnswer(
               answer === undefined
                 ? NO_ADDRESS_ANSWER
                 : `\`\`\`json\n${JSON.stringify({ address: answer })}\n\`\`\``,
-            ]),
+            ),
           );
           return;
         }
@@ -724,31 +852,16 @@ export async function startMockApi(
           }
           const body =
             answer === 'empty' ? { places: [] } : answer === 'ok' ? CANNED_PLACES : answer;
-          send(res, 200, geminiText([JSON.stringify(body)]));
+          send(res, 200, aiAnswer(JSON.stringify(body), parsed.schema));
           return;
         }
 
-        if (parsed.kind === 'suggest') {
-          // The real proxy sets `responseMimeType: application/json`, so what
-          // comes back is JSON *inside* a text part — exactly as here.
-          send(res, 200, geminiText([JSON.stringify(CANNED_SUGGESTIONS)]));
-          return;
-        }
-        if (parsed.kind === 'review') {
-          send(res, 200, geminiText([CANNED_REVIEW]));
-          return;
-        }
-        // 질문. Grounding is what produces citations, and only then — two
-        // parts, so the client's "join every text part" is exercised too.
         send(
           res,
           200,
-          parsed.grounding
-            ? geminiText([CANNED_ANSWER, ' 우산은 편의점에서 살 수 있어요.'], [
-                { title: '오사카 관광 공식 사이트', uri: 'https://osaka-info.jp/' },
-                { title: '가이유칸', uri: 'https://www.kaiyukan.com/' },
-              ])
-            : geminiText([CANNED_ANSWER]),
+          parsed.kind === 'suggest'
+            ? aiAnswer(JSON.stringify(CANNED_SUGGESTIONS), parsed.schema)
+            : aiAnswer(CANNED_ANSWER),
         );
       });
       return;
@@ -973,6 +1086,22 @@ export async function startMockApi(
     metaReads: () => metaReads,
     puts: () => puts,
     aiCalls: () => aiCalls,
+    chatCalls: () => chatCalls,
+    setChatFailure: (detail) => {
+      chatFailure = detail;
+    },
+    holdChat: (drop = false) => {
+      chatHold = true;
+      chatDrop = drop;
+    },
+    releaseChat: () => {
+      chatHold = false;
+      chatDrop = false;
+      for (const finish of [...chatAnswers.values()]) finish(false);
+    },
+    setChatRefusal: (detail) => {
+      chatRefusal = detail;
+    },
     setAiAvailable: (available: boolean) => {
       aiAvailable = available;
     },
@@ -1002,6 +1131,13 @@ export async function startMockApi(
       metaReads = 0;
       puts = 0;
       aiCalls = [];
+      chats.clear();
+      chatAnswers.clear();
+      chatCalls = [];
+      chatHold = false;
+      chatFailure = null;
+      chatDrop = false;
+      chatRefusal = null;
       aiAvailable = true;
       aiPlaceMode = 'ok';
       placeOverrides.clear();
@@ -1010,6 +1146,8 @@ export async function startMockApi(
     stop: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());
+        // 브라우저가 물고 있는 keep-alive 연결까지 기다리면 시험이 여기서 멎는다.
+        server.closeAllConnections();
       }),
   };
 }

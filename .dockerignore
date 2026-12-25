@@ -3,5 +3,6 @@
 !server
 !deploy/pi
 server/config.php
+server/vendor
 server/data
 **/bootstrap-config.json

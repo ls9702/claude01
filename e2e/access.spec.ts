@@ -37,6 +37,25 @@ const enter = async (page: Page, code: string): Promise<void> => {
   await page.getByTestId('access-submit').click();
 };
 
+/** `default` 이름공간에 지금 적혀 있는 것 (`stores/persistMiddleware`의 IndexedDB). */
+const storedWorkspace = (page: Page): Promise<string> =>
+  page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const open = indexedDB.open('trip-board');
+        open.onsuccess = () => {
+          const read = open.result
+            .transaction('state')
+            .objectStore('state')
+            .get('trip-board/workspace');
+          read.onsuccess = () => {
+            open.result.close();
+            resolve(String(read.result ?? ''));
+          };
+        };
+      }),
+  );
+
 const synced = (page: Page) =>
   expect(page.getByTestId('sync-chip')).toHaveAttribute('data-status', 'idle', { timeout: 15_000 });
 
@@ -110,6 +129,37 @@ test('코드를 바꾸면 다시 묻고, 이 기기의 여행은 그대로다', 
   await synced(page);
   await page.getByTestId('tab-trips').click();
   await expect(page.getByTestId('trip-card').filter({ hasText: '오사카' })).toBeVisible();
+});
+
+test('코드를 넣기 전에 만든 여행은 처음 만난 세션으로 따라간다', async ({ page }) => {
+  // 문이 없는 기기에서 먼저 여행을 만든다 (백업을 먼저 가져온 경우와 같다).
+  await page.goto('/');
+  await page.getByTestId('add-trip').click();
+  await page.getByTestId('trip-title-input').fill('제주');
+  await page.getByTestId('trip-submit').click();
+  await expect(page.getByTestId('trip-card')).toHaveCount(1);
+  // 화면보다 디스크가 늦다 — 적힌 것을 보고 나서 떠난다.
+  await expect.poll(() => storedWorkspace(page)).toContain('제주');
+
+  api.setSession('jeju-2027');
+  await open(page);
+  await enter(page, 'osaka-code-1234');
+  await synced(page);
+  await expect(page.getByTestId('trip-card').filter({ hasText: '제주' })).toBeVisible();
+  await expect.poll(() => JSON.stringify(api.data())).toContain('제주');
+  // 옛 자리는 비운다 — 언젠가 `default`를 만났을 때 섞여 들어가지 않게.
+  await expect.poll(() => storedWorkspace(page)).toBe('');
+
+  // 새 이름공간에 적혔으니 새로고침해도 그대로다.
+  await page.reload();
+  await expect(page.getByTestId('trip-card').filter({ hasText: '제주' })).toBeVisible();
+
+  // 이제는 「처음」이 아니다 — 다음 세션으로는 따라가지 않는다.
+  api.setSession('busan-2027');
+  await page.reload();
+  await expect(page.getByTestId('trip-card')).toHaveCount(0);
+  await synced(page);
+  expect(JSON.stringify(api.data())).not.toContain('제주');
 });
 
 test('설정에서 초대 링크를 복사한다', async ({ page, context }) => {

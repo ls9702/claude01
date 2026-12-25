@@ -2,7 +2,7 @@
  * 키 점검 (M47) — three yes/no answers, on one screen, on demand.
  *
  * Every one of these has failed silently at least once in this app's life: a
- * Gemini key that expired, a Google key whose HTTP-referrer restriction stopped
+ * AI key that expired, a Google key whose HTTP-referrer restriction stopped
  * matching after the domain move, an `ARCHIVE_DIR` the web user could not write
  * to. Each failure showed up as a *feature* quietly not working — the ✨ buttons
  * gone, the map back on OSM, a photo that seemed to upload — with nothing on
@@ -11,7 +11,7 @@
  * So: one button, three lines, each of which asks the question the way the real
  * feature asks it.
  *
- *   gemini   `ai.php?ping=1` — the same probe the ✨ buttons gate on. It costs
+ *   claude   `ai.php?ping=1` — the same probe the ✨ buttons gate on. It costs
  *            no model call at all: the proxy answers from `config.php`.
  *   google   the key this device holds *and* whether the Maps script actually
  *            loads with it. A key that is present but rejected is the failure
@@ -31,7 +31,7 @@ import { isConfigured, loadSettings, normalizeBaseUrl, type SyncSettings } from 
 
 /** What one line of the 키 점검 result says. */
 export interface KeyCheck {
-  id: 'gemini' | 'google' | 'archive';
+  id: 'claude' | 'google' | 'archive';
   label: string;
   ok: boolean;
   /** One Korean sentence: what is true, or what to do about it. */
@@ -41,16 +41,16 @@ export interface KeyCheck {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-/** Gemini: does the server behind the sync URL hold a key? */
-async function checkGemini(settings: SyncSettings): Promise<KeyCheck> {
+/** Claude: does the server behind the sync URL hold a key? */
+async function checkClaude(settings: SyncSettings): Promise<KeyCheck> {
   const { available } = await pingAi(settings);
   return {
-    id: 'gemini',
-    label: 'AI (Gemini)',
+    id: 'claude',
+    label: 'AI (Claude)',
     ok: available,
     detail: available
       ? '서버에 키가 있어요'
-      : 'config.php의 GEMINI_API_KEY를 확인해 주세요',
+      : 'config.php의 ANTHROPIC_API_KEY를 확인해 주세요',
   };
 }
 
@@ -124,20 +124,20 @@ export async function runKeyChecks(
 ): Promise<KeyCheck[]> {
   if (!isConfigured(settings)) {
     return [
-      { id: 'gemini', label: 'AI (Gemini)', ok: false, detail: '동기화 주소가 없어요' },
+      { id: 'claude', label: 'AI (Claude)', ok: false, detail: '동기화 주소가 없어요' },
       await checkGoogle(),
       { id: 'archive', label: '사진 보관함', ok: false, detail: '동기화 주소가 없어요' },
     ];
   }
 
   const results = await Promise.allSettled([
-    checkGemini(settings),
+    checkClaude(settings),
     checkGoogle(),
     checkArchive(settings),
   ]);
 
   const fallback: KeyCheck[] = [
-    { id: 'gemini', label: 'AI (Gemini)', ok: false, detail: '확인하지 못했어요' },
+    { id: 'claude', label: 'AI (Claude)', ok: false, detail: '확인하지 못했어요' },
     { id: 'google', label: '구글 지도', ok: false, detail: '확인하지 못했어요' },
     { id: 'archive', label: '사진 보관함', ok: false, detail: '확인하지 못했어요' },
   ];

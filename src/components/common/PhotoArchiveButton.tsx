@@ -98,8 +98,8 @@ function PhotoArchiveSheet({ onClose }: { onClose: () => void }) {
     >
       <div className="space-y-4">
         <p className="text-label font-normal text-ink-muted">
-          고른 사진을 원본 그대로 NAS에 보관해요. 계획이나 카드에는 나타나지 않고, 여행이 끝난
-          뒤에도 NAS 폴더에 그대로 남아요.
+          고른 사진을 원본 그대로 서버에 보관해요. 계획이나 카드에는 나타나지 않고, 여행이 끝난
+          뒤에도 서버 폴더에 그대로 남아요.
         </p>
 
         <input

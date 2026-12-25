@@ -426,8 +426,8 @@ function SessionRow({
             </button>
           </div>
           <p className="text-micro font-normal text-ink-faint">
-            보관하면 모든 기기가 읽기만 할 수 있어요. 지우지는 않아요 — 세션 삭제는 NAS의 File
-            Station에서만 해요.
+            보관하면 모든 기기가 읽기만 할 수 있어요. 지우지는 않아요 — 세션 삭제는 서버에서만
+            해요.
           </p>
         </div>
       ) : null}

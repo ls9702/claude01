@@ -5,7 +5,7 @@
  *
  *   1. the user turned the toggle on          — {@link AiState.enabled}, here
  *   2. sync is configured                     — `sync/settings.isConfigured`
- *   3. the server actually holds a Gemini key — {@link AiState.available},
+ *   3. the server actually holds an AI key — {@link AiState.available},
  *      set by `ai/aiClient.refreshAiCapability`
  *
  * The first lives in `localStorage` for exactly the reasons the sync settings

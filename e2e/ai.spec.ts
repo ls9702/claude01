@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { startMockApi, type MockApi } from './mock-api';
 
 /**
- * AI 도우미, end to end, against the canned Gemini stand-in in `mock-api.ts`.
+ * AI 도우미, end to end, against the canned stand-in in `mock-api.ts`.
  *
  * The point of these tests is the **gate**, not the model: three separate
  * conditions have to line up before a single ✨ appears, and the failure mode
@@ -91,7 +91,7 @@ test('동기화가 없으면 켜도 쓸 수 없다고 말한다', async ({ page 
   await page.getByTestId('ai-toggle').click();
 
   await expect(page.getByTestId('ai-status')).toHaveAttribute('data-state', 'unconfigured');
-  await expect(page.getByTestId('ai-status')).toHaveText('동기화(NAS) 연결 후 사용할 수 있어요');
+  await expect(page.getByTestId('ai-status')).toHaveText('서버에 연결하면 쓸 수 있어요');
 
   await page.getByTestId('sheet-close').click();
   await expect(page.getByTestId('ai-ask-open')).toHaveCount(0);
@@ -183,49 +183,143 @@ test('「모두 추가」는 칸을 못 찾은 제안도 첫 칸에 넣는다', 
   ).toHaveCount(1);
 });
 
-test('검색 기반 질문은 답과 출처를 함께 보여준다', async ({ page }) => {
+/** 보드에서 AI 대화를 연다 — 동기화와 AI를 켠 여행 하나를 만들고. */
+async function openChat(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.getByTestId('tab-bar')).toBeVisible();
-
   await createTrip(page, '오사카');
   await configureSync(page);
   await enableAi(page);
-
-  await expect(page.getByTestId('ai-ask-open')).toBeVisible();
   await page.getByTestId('ai-ask-open').click();
-  await expect(page.getByTestId('ai-ask')).toBeVisible();
+  await expect(page.getByTestId('ai-chat')).toBeVisible();
+}
 
-  await page.getByTestId('ai-ask-grounding').check();
-  await page.getByTestId('ai-ask-input').fill('비 오는 날 어디 가요?');
-  await page.getByTestId('ai-ask-submit').click();
+async function ask(page: Page, text: string): Promise<void> {
+  await page.getByTestId('ai-chat-input').fill(text);
+  await page.getByTestId('ai-chat-send').click();
+}
 
-  await expect(page.getByTestId('ai-ask-answer')).toHaveCount(1);
-  // Two text parts, joined — a client that took `parts[0]` would fail here.
-  await expect(page.getByTestId('ai-ask-answer')).toContainText('우메다 스카이빌딩');
-  await expect(page.getByTestId('ai-ask-answer')).toContainText('우산은 편의점에서');
+const answers = (page: Page) => page.locator('[data-testid="ai-chat-message"][data-role="assistant"]');
 
-  await expect(page.getByTestId('ai-ask-citation')).toHaveCount(2);
-  const first = page.getByTestId('ai-ask-citation').first();
+test('대화는 답과 출처를 보여주고, 닫았다 열어도 이어진다', async ({ page }) => {
+  await openChat(page);
+  await expect(page.getByTestId('ai-chat-empty')).toBeVisible();
+
+  await ask(page, '비 오는 날 어디 가요?');
+  await expect(answers(page)).toHaveCount(1);
+  await expect(answers(page)).toContainText('우메다 스카이빌딩을 추천해요');
+  // 별표는 굵은 글씨가 되고, 줄 앞의 하이픈은 목록이 된다.
+  await expect(answers(page).locator('strong')).toHaveText('우메다 스카이빌딩');
+  await expect(answers(page).locator('ul').first().locator('li')).toHaveCount(2);
+
+  await expect(page.getByTestId('ai-chat-citation')).toHaveCount(2);
+  const first = page.getByTestId('ai-chat-citation').first();
   await expect(first).toHaveAttribute('href', 'https://osaka-info.jp/');
-  await expect(first).toHaveAttribute('target', '_blank');
   await expect(first).toHaveAttribute('rel', /noopener/);
 
-  const ask = api.aiCalls().find((call) => call.kind === 'ask');
-  expect(ask?.grounding).toBe(true);
-  // Grounding and a schema cannot travel together.
-  expect(ask?.schema).toBeUndefined();
-  expect(ask?.prompt).toContain('비 오는 날 어디 가요?');
+  // 질문과 여행 자료는 따로 간다 — 저장되는 것은 질문뿐이다.
+  const [call] = api.chatCalls();
+  expect(call.text).toBe('비 오는 날 어디 가요?');
+  expect(call.context).toContain('여행: 오사카');
 
-  // The input clears and a second turn stacks under the first (session memory).
-  await expect(page.getByTestId('ai-ask-input')).toHaveValue('');
-  await page.getByTestId('ai-ask-input').fill('환전은요?');
-  await page.getByTestId('ai-ask-submit').click();
-  await expect(page.getByTestId('ai-ask-turn')).toHaveCount(2);
+  await expect(page.getByTestId('ai-chat-input')).toHaveValue('');
+  await ask(page, '환전은요?');
+  await expect(answers(page)).toHaveCount(2);
 
-  // …and is forgotten on close. Nothing about a chat is persisted.
   await page.getByTestId('sheet-close').click();
   await page.getByTestId('ai-ask-open').click();
-  await expect(page.getByTestId('ai-ask-turn')).toHaveCount(0);
+  await expect(answers(page)).toHaveCount(2);
+});
+
+test('대화는 사람마다 따로고, 새로 만들고 지울 수 있다', async ({ page }) => {
+  await openChat(page);
+  await ask(page, '비 오는 날 어디 가요?');
+  await expect(answers(page)).toHaveCount(1);
+  await page.getByTestId('ai-chat-new').click();
+  await expect(page.getByTestId('ai-chat-empty')).toBeVisible();
+  await ask(page, '환전은 어디서 해요?');
+  await expect(answers(page)).toHaveCount(1);
+
+  await page.getByTestId('ai-chat-list-toggle').click();
+  await expect(page.getByTestId('ai-chat-row')).toHaveCount(2);
+  await page.getByTestId('ai-chat-row').filter({ hasText: '환전' }).getByTestId('ai-chat-delete').click();
+  await page.getByTestId('ai-chat-delete-confirm').getByRole('button', { name: '지우기' }).click();
+  await expect(page.getByTestId('ai-chat-row')).toHaveCount(1);
+  await page.getByTestId('ai-chat-open').click();
+  await expect(answers(page)).toContainText('우메다');
+  await page.getByTestId('sheet-close').click();
+
+  // 다른 사람으로 바꾸면 빈 대화에서 시작한다.
+  await page.getByTestId('sync-chip').click();
+  await page.getByTestId('profile-switch').click();
+  await page.getByTestId('profile-option').last().click();
+  await page.getByTestId('sheet-close').click();
+  await page.getByTestId('ai-ask-open').click();
+  await expect(page.getByTestId('ai-chat-empty')).toBeVisible();
+  await ask(page, '안녕');
+  await expect(answers(page)).toHaveCount(1);
+  expect(new Set(api.chatCalls().map((call) => call.profile)).size).toBe(2);
+});
+
+test('답을 쓰는 중에 멈출 수 있다', async ({ page }) => {
+  await openChat(page);
+  api.holdChat();
+  await ask(page, '비 오는 날 어디 가요?');
+  await expect(page.getByTestId('ai-chat-live')).toContainText('비 오는');
+  await page.getByTestId('ai-chat-stop').click();
+  await expect(answers(page)).toContainText('여기서 멈췄어요');
+  await expect(page.getByTestId('ai-chat-send')).toBeVisible();
+});
+
+test('연결이 끊겨도 서버가 마저 쓴 답을 받는다', async ({ page }) => {
+  await openChat(page);
+  api.holdChat(true);
+  await ask(page, '비 오는 날 어디 가요?');
+  await expect(page.getByTestId('ai-chat-live')).toContainText('비 오는');
+  // 끊긴 뒤에는 흘러오던 글 대신, 서버가 마저 쓰기를 기다리는 말이 선다.
+  await expect(page.getByTestId('ai-chat-live')).toHaveCount(0);
+  await expect(page.getByTestId('ai-chat-status')).toHaveText('답을 쓰고 있어요…');
+  api.releaseChat();
+  await expect(answers(page)).toContainText('우메다 스카이빌딩', { timeout: 10_000 });
+  await expect(page.getByTestId('ai-chat-error')).toHaveCount(0);
+  expect(api.chatCalls()).toHaveLength(1);
+});
+
+test('보내지 못한 말은 입력칸으로 돌아온다', async ({ page }) => {
+  await openChat(page);
+  api.setChatRefusal('오늘 쓸 수 있는 만큼 다 물어봤어요. 내일 다시 물어봐 주세요.');
+  await ask(page, '환전은요?');
+  await expect(page.getByTestId('ai-chat-error')).toContainText('내일 다시');
+  await expect(page.getByTestId('ai-chat-input')).toHaveValue('환전은요?');
+  await expect(page.getByTestId('ai-chat-message')).toHaveCount(0);
+});
+
+test('답을 받지 못한 질문도 입력칸으로 돌아오고, 다시 물을 수 있다', async ({ page }) => {
+  await openChat(page);
+  api.setChatFailure('AI가 지금 붐벼요. 잠시 뒤에 다시 물어봐 주세요.');
+  await ask(page, '비 오는 날엔?');
+  await expect(page.getByTestId('ai-chat-error')).toContainText('붐벼요');
+  await expect(page.getByTestId('ai-chat-input')).toHaveValue('비 오는 날엔?');
+  await expect(page.getByTestId('ai-chat-message')).toHaveCount(0);
+
+  api.setChatFailure(null);
+  await page.getByTestId('ai-chat-send').click();
+  await expect(page.getByTestId('ai-chat-message')).toHaveCount(2);
+  await expect(page.getByTestId('ai-chat-error')).toHaveCount(0);
+});
+
+test('대화에서 내민 카드를 보드에 담는다', async ({ page }) => {
+  await openChat(page);
+  await ask(page, '맛집 몇 개 담아 줘');
+  await expect(page.getByTestId('ai-suggestion')).toHaveCount(3);
+  await page.getByTestId('ai-suggestion-add').first().click();
+  await expect(page.getByTestId('ai-suggestion-add').first()).toHaveText('추가됨');
+
+  // 「추가됨」은 보드가 아는 사실이라 다시 열어도 그대로다.
+  await page.getByTestId('sheet-close').click();
+  await expect(page.getByTestId('board-card').filter({ hasText: '이치란 라멘 도톤보리' })).toHaveCount(1);
+  await page.getByTestId('ai-ask-open').click();
+  await expect(page.getByTestId('ai-suggestion-add').first()).toBeDisabled();
 });
 
 test('일정에 카드가 있어야 AI 검토가 나타난다', async ({ page }) => {
@@ -264,15 +358,14 @@ test('일정에 카드가 있어야 AI 검토가 나타난다', async ({ page })
   await expect(page.getByTestId('ai-review-open')).toBeVisible();
 
   await page.getByTestId('ai-review-open').click();
-  await expect(page.getByTestId('ai-review')).toBeVisible();
-  await expect(page.getByTestId('ai-review-result')).toBeVisible();
-  await expect(page.getByTestId('ai-review-result').locator('li')).toHaveCount(3);
-  // The bullet markers are stripped; the sentences survive.
-  await expect(page.getByTestId('ai-review-result')).toContainText('첫날 오전에 일정이 세 개');
-  await expect(page.getByTestId('ai-review-result')).not.toContainText('- 첫날');
-  await expect(page.getByTestId('ai-review')).toContainText('AI 제안은 참고용이에요');
+  // 검토는 새 대화의 첫 질문이다 — 답을 읽고 바로 이어서 물을 수 있다.
+  await expect(page.getByTestId('ai-chat')).toBeVisible();
+  await expect(page.getByTestId('ai-chat-message').first()).toContainText('일정을 검토해 주세요');
+  await expect(answers(page).locator('li')).toHaveCount(2);
 
-  const review = api.aiCalls().find((call) => call.kind === 'review');
-  expect(review?.prompt).toContain('유니버설');
-  expect(review?.grounding).toBeUndefined();
+  const [review] = api.chatCalls();
+  expect(review.context).toContain('[지금 보고 있는 일정표]');
+  expect(review.context).toContain('유니버설');
+  await ask(page, '환전은요?');
+  await expect(answers(page)).toHaveCount(2);
 });

@@ -10,6 +10,8 @@ services:
       dockerfile: deploy/pi/Dockerfile
     image: trip-board:local
     restart: unless-stopped
+    # 새 버전을 올리는 순간 쓰고 있던 AI 답은 끝까지 적고 내려간다.
+    stop_grace_period: 150s
 
     # `127.0.0.1:`을 지우지 말 것. Docker가 여는 포트는 ufw를 거치지 않아서,
     # 지우는 순간 내부망 전체에 열린다.
