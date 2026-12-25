@@ -194,7 +194,8 @@ export function resolveProfile(id: ProfileId, overrides?: ProfileOverrides | nul
 
   return {
     ...base,
-    ...(label ? { label } : {}),
+    // 이름을 바꿨으면 동그라미의 글자도 그 이름의 첫 글자다 (M60). 「하나」 곁의 S는 남의 것이다.
+    ...(label && label !== base.label ? { label, initials: [...label][0].toUpperCase() } : {}),
     ...(avatar ? { avatar } : {}),
   };
 }

@@ -270,6 +270,44 @@ test('백업을 가져오면 지운 여행도 복원할지 물어보고 되살�
   );
 });
 
+test('여행이 여럿인 파일은 고른 것만 가져온다 (M60)', async ({ page, browser }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('tab-bar')).toBeVisible();
+  await createTrip(page, '오사카');
+  await addCard(page, 0, '도톤보리');
+  await page.getByTestId('tab-trips').click();
+  await createTrip(page, '제주');
+  await addCard(page, 0, '성산일출봉');
+
+  await page.getByTestId('sync-chip').click();
+  const downloading = page.waitForEvent('download');
+  await page.getByTestId('sync-export').click();
+  const file = await (await downloading).path();
+
+  // 이미 다 있는 여행이면 묻지 않는다.
+  await page.getByTestId('sync-import-input').setInputFiles(file);
+  await expect(page.getByTestId('sync-notice')).toContainText('가져왔어요 — 여행 2개');
+
+  const fresh = await browser.newContext();
+  const other = await fresh.newPage();
+  await other.goto('/');
+  await other.getByTestId('sync-chip').click();
+  await other.getByTestId('sync-import-input').setInputFiles(file);
+  const ask = other.getByTestId('import-trips');
+  await expect(ask).toBeVisible();
+  // 혼자 쓰는 기기에서는 되살리기가 목적이라 전부 골라져 있다.
+  await expect(ask.getByTestId('import-trip')).toHaveCount(2);
+  await expect(ask.getByTestId('import-trips-accept')).toHaveText('2개 가져오기');
+  await ask.getByTestId('import-trip').filter({ hasText: '제주' }).click();
+  await ask.getByTestId('import-trips-accept').click();
+
+  await expect(other.getByTestId('sync-notice')).toContainText('가져왔어요 — 여행 1개, 카드 1개');
+  await other.getByTestId('sheet-close').click();
+  await expect(other.getByTestId('trip-card')).toHaveCount(1);
+  await expect(other.getByTestId('trip-card')).toContainText('오사카');
+  await fresh.close();
+});
+
 /* ------------------------------------------------------------------ *
  * 오프라인 지도 힌트
  * ------------------------------------------------------------------ */

@@ -38,11 +38,14 @@ import {
   markBootstrapOptOut,
 } from '../../sync/bootstrap';
 import { restartSync, syncNow } from '../../sync/syncEngine';
+import { onlyTrips, tripChoices, type TripChoice } from '../../sync/tripSubset';
+import type { Id, Workspace } from '../../types/models';
 import { useGoogleMapsKey } from '../../map/gmapsKey';
 import LocationAuditSheet from '../map/LocationAuditSheet';
 import AdminSheet from './AdminSheet';
 import Avatar from './Avatar';
 import ConfirmDialog from './ConfirmDialog';
+import ImportTripsSheet from './ImportTripsSheet';
 import Icon from './Icon';
 import ProfilePicker from './ProfilePicker';
 import Sheet from './Sheet';
@@ -258,7 +261,17 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
   /** Bumped by 내보내기 so 마지막 백업 updates without reopening the sheet. */
   const [backupRevision, setBackupRevision] = useState(0);
   /** A picked backup waiting on the 복원 / 건너뛰기 question (B11). */
-  const [restoreAsk, setRestoreAsk] = useState<{ file: File; count: number } | null>(null);
+  const [restoreAsk, setRestoreAsk] = useState<{
+    file: File;
+    count: number;
+    trips?: ReadonlySet<Id>;
+  } | null>(null);
+  /** 파일에 여기 없는 여행이 섞여 있을 때, 고르기를 기다리는 파일 (M60). */
+  const [tripAsk, setTripAsk] = useState<{
+    file: File;
+    imported: Workspace;
+    choices: TripChoice[];
+  } | null>(null);
   // M14: the note lives in state so 저장/해제 can hide it without a re-mount.
   const codeRequired = useAccessStore((s) => s.baseUrl !== null);
   const [bootstrapNote, setBootstrapNote] = useState(
@@ -420,14 +433,34 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
     });
 
   /** The merge itself, once the 복원 question (if any) has been answered. */
-  const runImport = (file: File, restore: boolean): Promise<void> =>
-    guard(async () => {
-      const summary = await importJson(file, { restore });
-      return {
-        tone: 'ok',
-        text: `가져왔어요 — 여행 ${summary.trips}개, 카드 ${summary.cards}개`,
-      };
-    });
+  const runImport = async (
+    file: File,
+    restore: boolean,
+    trips?: ReadonlySet<Id>,
+  ): Promise<Notice> => {
+    const summary = await importJson(file, { restore, trips });
+    return {
+      tone: 'ok',
+      text: `가져왔어요 — 여행 ${summary.trips}개, 카드 ${summary.cards}개`,
+    };
+  };
+
+  /** 어느 여행인지 정해진 뒤 — 지운 것이 섞여 있으면 한 번 더 묻고, 아니면 합친다. */
+  const importTrips = async (
+    file: File,
+    imported: Workspace,
+    trips?: ReadonlySet<Id>,
+  ): Promise<Notice | null> => {
+    // Look before merging: a backup that still holds something this device has
+    // since deleted is the one case where 합치기 alone throws the file away.
+    const conflicts = findTombstoneConflicts(
+      useWorkspaceStore.getState().workspace,
+      trips ? onlyTrips(imported, trips) : imported,
+    );
+    if (conflicts.length === 0) return runImport(file, false, trips);
+    setRestoreAsk({ file, count: conflicts.length, trips });
+    return null;
+  };
 
   const handleImport = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0];
@@ -436,23 +469,11 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
     if (!file) return;
 
     void guard(async () => {
-      // Look before merging: a backup that still holds something this device has
-      // since deleted is the one case where 합치기 alone throws the file away.
       const imported = await readBackupFile(file);
-      const conflicts = findTombstoneConflicts(
-        useWorkspaceStore.getState().workspace,
-        imported,
-      );
-      if (conflicts.length > 0) {
-        setRestoreAsk({ file, count: conflicts.length });
-        return null;
-      }
-
-      const summary = await importJson(file);
-      return {
-        tone: 'ok',
-        text: `가져왔어요 — 여행 ${summary.trips}개, 카드 ${summary.cards}개`,
-      };
+      const choices = tripChoices(useWorkspaceStore.getState().workspace, imported);
+      if (!choices) return importTrips(file, imported);
+      setTripAsk({ file, imported, choices });
+      return null;
     });
   };
 
@@ -460,7 +481,7 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
   const answerRestore = (restore: boolean): void => {
     const pending = restoreAsk;
     setRestoreAsk(null);
-    if (pending) void runImport(pending.file, restore);
+    if (pending) void guard(() => runImport(pending.file, restore, pending.trips));
   };
 
   return (
@@ -835,6 +856,17 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
             void handleClear();
           }}
           onCancel={() => setClearAsk(false)}
+        />
+      ) : null}
+      {tripAsk ? (
+        <ImportTripsSheet
+          choices={tripAsk.choices}
+          shared={isConfigured()}
+          onClose={() => setTripAsk(null)}
+          onImport={(ids) => {
+            setTripAsk(null);
+            void guard(() => importTrips(tripAsk.file, tripAsk.imported, ids));
+          }}
         />
       ) : null}
       {restoreAsk ? (

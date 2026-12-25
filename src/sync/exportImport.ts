@@ -21,6 +21,7 @@ import type { Id, Millis, Tombstone, Workspace } from '../types/models';
 import { base64ToBuf, bufToBase64 } from '../utils/base64';
 import { markBackedUp } from './backup';
 import { merge } from './merge';
+import { onlyTrips } from './tripSubset';
 
 /** `photoId → base64 JPEG`, the optional second half of a backup file (M10). */
 export type BackupPhotos = Record<Id, string>;
@@ -286,6 +287,8 @@ export interface ImportOptions {
    * for every other row.
    */
   restore?: boolean;
+  /** 이 여행들만 가져온다 (M60). 없으면 파일에 든 전부. */
+  trips?: ReadonlySet<Id>;
 }
 
 /**
@@ -300,7 +303,8 @@ export async function importJson(
   opts: ImportOptions = {},
 ): Promise<ImportSummary> {
   const text = await file.text();
-  const imported = deserializeBackup(text);
+  const whole = deserializeBackup(text);
+  const imported = opts.trips ? onlyTrips(whole, opts.trips) : whole;
   // Parsed a second time only to reach the optional `photos` half, and only
   // because `deserializeBackup` is the frozen, well-tested door for the rest.
   const photos = readBackupPhotos(JSON.parse(text) as unknown);

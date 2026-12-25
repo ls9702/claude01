@@ -54,7 +54,7 @@ docs/                    ← deploy-pi.md(설치·운영)·HANDOFF.md(이 문서
 2. **Playwright 1.56.1 고정** — 컨테이너의 chromium 빌드(1194)와 맞물림. 업그레이드·`playwright install` 금지.
 3. **하루 경계는 05시** (`timeline/dayWindow.ts`): 새벽(00~05시) 엔트리는 전날 창에 표시·집계. 일자 단위 UI는 반드시 windowed 트윈(daySpendWindowed 등) 사용, 달력 트윈은 결산/여행 범위용.
 4. 병합은 엔티티 LWW + 톰스톤(30일 TTL) + 정렬배열 재조정 (`sync/merge.ts`). 사진 바이트는 워크스페이스 JSON 밖(별도 idb + image.php).
-5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1654 / e2e 339 / 서버 64** (M59 — `ux.spec` 7건. 그 전 M55가 1632/316 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
+5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1658 / e2e 342 / 서버 67** (M60 — `tripSubset.test` 4건, `access`·`safety.spec` 3건, 옮기기 시험 3건. 그 전 M59가 1654/339/64 — `ux.spec` 7건. 그 전 M55가 1632/316 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
 6. 테스트ID·문구는 추가만(기존 것 변경 시 해당 스펙 최소 수정 + 커밋 메시지에 기록). 드래그 e2e는 스텝 이동+`--repeat-each` 재확인.
 7. 커밋은 마일스톤 단위, 브랜치 `claude/mobile-macbook-session-sync-xs40tt`, PR 안 만듦. 모델명·세션 링크 외 AI 흔적을 저장소에 남기지 않음(커밋 트레일러는 기존 형식 유지).
 8. 사용자 워크플로우 선호: **블록 단위로 Opus 서브에이전트에 위임**, 메인 세션이 검증·커밋. 큰 변경엔 적대적 검수 패스 추가. 완료 시 배포용 zip 패키지 제공.
@@ -704,6 +704,18 @@ Shift+클릭이 있고, 팝오버를 띄우면 그 다음 클릭이 팝오버 �
 
 **새 여행의 기본 칸은 「할 일」이다.** 이미 있는 여행은 저장된 「할일」을 그대로 쓰고, 이름으로 알아보는
 곳(`todo/checklist`)은 둘 다 받는다.
+
+### M60 — 여행마다 다른 일행 (2026-12-25)
+
+**워크스페이스 하나에는 여러 여행이 들어 있고, 한 주소의 일행은 그것을 전부 본다.** 그래서 바깥에서
+들어오는 길 둘은 여행 단위로 거른다: 서버끼리는 `deploy/pi/import-data.py --trip`, 파일은 설정의
+「가져오기」(`sync/tripSubset.ts` + `ImportTripsSheet`). 두 구현의 규칙은 같아야 한다 — `Workspace`에
+`tripId`를 든 맵을 더하면 **양쪽에** 더한다. 빠뜨리면 그 맵은 옮겨지지 않는다(새지는 않는다).
+
+**이름은 기기에 기억한다**(`serverState.ts`). 기본 이름은 두 사람만의 것이라 다른 일행의 화면에
+뜨면 틀린 이름이다. 코드를 확인한 답에서 바로 받고, 오프라인에서는 마지막으로 들은 것을 쓴다.
+
+프로필 id는 여전히 `song`·`hoyabom` 둘뿐이다. 한 여행에 셋 이상은 아직 못 쓴다.
 
 ## 6. 보류/백로그 (토론·검수에서 합의된 순서)
 

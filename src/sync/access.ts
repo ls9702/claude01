@@ -15,6 +15,7 @@
  */
 
 import { create } from 'zustand';
+import { useServerStateStore } from '../stores/serverState';
 import { SyncError, fetchMeta } from './api';
 import { normalizeBaseUrl, saveSettings } from './settings';
 
@@ -136,6 +137,8 @@ export function accessMessage(err: unknown): string {
 /** 코드를 서버에 물어보고, 맞으면 이 기기에 저장한다. 틀리면 던진다. */
 export async function submitAccessCode(baseUrl: string, code: string): Promise<void> {
   const settings = { baseUrl: normalizeBaseUrl(baseUrl), token: code.trim() };
-  await fetchMeta(settings);
+  const meta = await fetchMeta(settings);
   saveSettings(settings);
+  // 바로 다음 화면이 「누구세요?」다. 이 여행의 이름이 이미 와 있어야 한다 (M60).
+  useServerStateStore.getState().applyMeta(meta);
 }

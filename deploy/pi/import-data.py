@@ -8,8 +8,12 @@
     # 옛 api/data 폴더에 무엇이 있는지만 본다 (아무것도 쓰지 않는다)
     python3 -I import-data.py /mnt/usb/api/data
 
-    # 옛 default 세션을 새 osaka 세션으로 옮긴다
-    sudo python3 -I import-data.py /mnt/usb/api/data --from default --to osaka
+    # 옛 default 세션에서 오사카 여행만 새 osaka 세션으로 옮긴다
+    sudo python3 -I import-data.py /mnt/usb/api/data --from default --to osaka --trip "오사카 3박 4일"
+
+옛 서버는 여행을 전부 한 세션에 담았고, 새 서버는 여행마다 일행이 다르다. 통째로 옮기면
+오사카 일행이 제주 여행까지 본다. 그래서 여행이 둘 이상이면 어느 것인지 말해야 옮긴다.
+고른 여행의 카드·일정·메모·그림·사진·백업만 가고 나머지는 이름도 넘어가지 않는다.
 
 M46 이전 모양(data.json이 바로 있는 폴더)도 알아서 default로 읽는다.
 """
@@ -27,6 +31,8 @@ DAILY = re.compile(r"workspace-\d{8}\.json\Z")
 BACKUP = re.compile(r"data\.backup\.\d\.json\Z")
 MAX_JSON = 10 * 1024 * 1024 + 64 * 1024  # data.php의 상한 + 봉투
 MAX_PHOTO = 600 * 1024  # image.php의 상한
+# 여행에 딸린 것들 — 저마다 `tripId`를 든다 (src/types/models.ts의 Workspace)
+OWNED = ("sheets", "columns", "cards", "days", "entries", "memos", "drawPages")
 
 
 def shown(text):
@@ -96,6 +102,76 @@ def photo(path):
     return path  # 수천 장을 한꺼번에 들고 있지 않는다
 
 
+def mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def trips_of(data):
+    return {k: v for k, v in mapping(data.get("trips")).items() if isinstance(v, dict)}
+
+
+def title_of(trip):
+    return str(trip.get("title") or "(이름 없음)")
+
+
+def only_trips(data, ids):
+    """고른 여행에 딸린 것만 남긴 사본. 앱의 `sync/tripSubset.ts`와 같은 규칙이다."""
+    out = {"schemaVersion": 1, "trips": {k: v for k, v in trips_of(data).items() if k in ids}}
+    for name in OWNED:
+        if name in data or name in OWNED[:5]:  # 뒤의 둘은 나중에 생긴 칸이라 없을 수 있다
+            out[name] = {k: v for k, v in mapping(data.get(name)).items()
+                         if isinstance(v, dict) and v.get("tripId") in ids}
+    # 지운 기록에는 제목도 여행도 없다(id와 시각뿐). 버리면 옛 폰이 지운 카드를 되살린다.
+    tombs = data.get("tombstones")
+    out["tombstones"] = tombs if isinstance(tombs, list) else []
+    if "seenBy" in data:
+        out["seenBy"] = {k: v for k, v in mapping(data["seenBy"]).items() if belongs(k, ids, out["cards"])}
+    return out
+
+
+def belongs(key, ids, cards):
+    """읽은 기록의 열쇠: `song` / `memo:<여행>:<사람>` / `card:<카드>:<사람>`."""
+    kind, _, rest = key.partition(":")
+    owner = rest.rpartition(":")[0]
+    return not rest or (kind == "memo" and owner in ids) or (kind == "card" and owner in cards)
+
+
+def photo_ids(data):
+    """이 데이터가 가리키는 사진. 앱의 `referencedPhotoIds`와 같은 규칙이다."""
+    ids = set()
+    for name in ("cards", "memos"):
+        for row in mapping(data.get(name)).values():
+            photos = mapping(row).get("photos")
+            ids.update(mapping(p).get("id") for p in (photos if isinstance(photos, list) else []))
+    for page in mapping(data.get("drawPages")).values():
+        page = mapping(page)
+        ids.add(mapping(page.get("background")).get("photoId"))
+        ids.update(mapping(e).get("photoId") for e in mapping(page.get("elements")).values())
+    return ids
+
+
+def pick(keep, wanted):
+    """옮길 것에서 고른 여행만 남긴다. 옛 백업에도 다른 여행이 들어 있으므로 함께 거른다."""
+    out, photos = {}, set()
+    for rel, value in keep.items():
+        if rel.name == "session.json" or rel.parts[0] == "photos":
+            continue  # 세션 이름은 옛 묶음의 것이고, 사진은 아래에서 고른다
+        if rel.name != "profiles.json":
+            wrapped = json.loads(value)
+            if not trips_of(wrapped["data"]).keys() & wanted:
+                continue  # 이 여행을 만들기 전의 백업
+            wrapped["data"] = only_trips(wrapped["data"], wanted)
+            photos |= photo_ids(wrapped["data"])
+            value = packed(wrapped)
+        out[rel] = value
+    out.update({rel: v for rel, v in keep.items() if rel.parts[0] == "photos" and rel.stem in photos})
+    return out
+
+
+def packed(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+
+
 def reader_for(rel):
     """이 상대 경로를 읽을 함수. 모르는 파일이면 None."""
     parts = rel.parts
@@ -134,8 +210,7 @@ def scan(folder):
             try:
                 value = reader(path)
                 if not isinstance(value, Path):
-                    value = json.dumps(value, ensure_ascii=False, allow_nan=False,
-                                       separators=(",", ":")).encode()
+                    value = packed(value)
             except Exception as err:  # 파일 하나가 무엇으로 망가졌든 나머지는 옮긴다
                 skipped.append((rel, f"내용이 이상함: {type(err).__name__} {err}"))
                 continue
@@ -152,16 +227,33 @@ def sources(root):
     return {"default": root} if (root / "data.json").is_file() else {}
 
 
+def current(keep):
+    raw = keep.get(Path("data.json"))
+    return json.loads(raw)["data"] if raw else {}
+
+
+def choose(trips, asked):
+    """제목이나 id로 고른 여행의 id들. 헷갈리면 고르지 않고 멈춘다."""
+    wanted = set()
+    for text in asked:
+        hits = [k for k, t in trips.items() if text == k or text.strip() == title_of(t).strip()]
+        if not hits:
+            sys.exit(f"'{shown(text)}' 여행이 없습니다. 위 목록의 제목이나 id를 그대로 적어 주세요.")
+        if len(hits) > 1:
+            sys.exit(f"'{shown(text)}'가 여럿입니다. id로 골라 주세요: {', '.join(map(shown, hits))}")
+        wanted.add(hits[0])
+    return wanted
+
+
 def report(name, keep, skipped):
     photos = sum(1 for rel in keep if rel.parts[0] == "photos")
     daily = sum(1 for rel in keep if rel.parts[0] == "daily")
-    trips = []
-    if Path("data.json") in keep:
-        data = json.loads(keep[Path("data.json")])["data"]
-        trips = [t.get("title") or t.get("name") or "(이름 없음)"
-                 for t in (data.get("trips") or {}).values()
-                 if isinstance(t, dict)] if isinstance(data.get("trips"), dict) else []
-    print(f"[{name}] 여행 {len(trips)}개{': ' + ', '.join(map(shown, trips)) if trips else ''}")
+    data = current(keep)
+    trips = trips_of(data)
+    print(f"[{name}] 여행 {len(trips)}개")
+    for key, trip in trips.items():
+        cards = sum(1 for c in mapping(data.get("cards")).values() if mapping(c).get("tripId") == key)
+        print(f"    · {shown(title_of(trip))} — 카드 {cards}개 (id {shown(key)})")
     print(f"    사진 {photos}장, 일일 백업 {daily}일치, 건너뜀 {len(skipped)}개")
     for rel, why in skipped[:50]:
         print(f"    - {shown(rel)} ({shown(why)})")
@@ -174,6 +266,8 @@ def main():
     args.add_argument("source", type=Path, help="옛 api/data 폴더")
     args.add_argument("--from", dest="origin", help="옮길 옛 세션 이름")
     args.add_argument("--to", dest="target", help="새 세션 이름 (config.php의 SITES와 같게)")
+    args.add_argument("--trip", action="append", default=[], help="옮길 여행의 제목이나 id (여러 번 쓸 수 있음)")
+    args.add_argument("--all-trips", action="store_true", help="그 세션의 여행을 전부 옮긴다")
     args.add_argument("--dest", type=Path, default=Path("/srv/trip-board/data"))
     opts = args.parse_args()
 
@@ -184,7 +278,7 @@ def main():
     if not opts.origin and not opts.target:
         for name, folder in found.items():
             report(name, *scan(folder))
-        print("\n옮기려면 --from 과 --to 를 붙여 다시 실행하세요. 아직 아무것도 쓰지 않았습니다.")
+        print("\n옮기려면 --from, --to, --trip 을 붙여 다시 실행하세요. 아직 아무것도 쓰지 않았습니다.")
         return
     if not (opts.origin and opts.target):
         sys.exit("--from 과 --to 는 함께 써야 합니다.")
@@ -197,6 +291,20 @@ def main():
     report(opts.origin, keep, skipped)
     if Path("data.json") not in keep:
         sys.exit("쓸 수 있는 data.json이 없어 멈췄습니다. 아무것도 쓰지 않았습니다.")
+    trips = trips_of(current(keep))
+    if opts.trip and opts.all_trips:
+        sys.exit("--trip 과 --all-trips 는 함께 쓸 수 없습니다.")
+    if opts.trip:
+        wanted = choose(trips, opts.trip)
+        lost = sum(1 for name in OWNED for row in mapping(current(keep).get(name)).values()
+                   if mapping(row).get("tripId") not in trips)
+        if lost:
+            print(f"    - 어느 여행의 것인지 알 수 없는 항목 {lost}개는 두고 갑니다")
+        keep = pick(keep, wanted)
+        print(f"고른 여행: {', '.join(shown(title_of(trips[k])) for k in sorted(wanted))}. 나머지 {len(trips) - len(wanted)}개는 옮기지 않습니다.")
+    elif len(trips) > 1 and not opts.all_trips:
+        sys.exit("여행이 둘 이상이라 멈췄습니다. 새 주소의 일행은 옮긴 여행을 전부 봅니다.\n"
+                 "--trip \"제목\" 으로 고르거나, 정말 전부면 --all-trips 를 붙이세요. 아무것도 쓰지 않았습니다.")
 
     target = opts.dest / "sessions" / opts.target
     if (target / "data.json").exists():

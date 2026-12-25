@@ -33,7 +33,9 @@ def main():
     if shutil.which("docker"):
         running = subprocess.run(["docker", "ps", "-q", "--filter", "label=com.docker.compose.project=trip-board"],
                                  capture_output=True, text=True)
-        if running.returncode != 0 or running.stdout.strip():
+        if running.returncode != 0:
+            sys.exit("Docker가 답하지 않아 컨테이너가 떠 있는지 알 수 없습니다. sudo로 실행했는지, Docker가 켜져 있는지 확인해 주세요.")
+        if running.stdout.strip():
             sys.exit("먼저 컨테이너를 내려 주세요: sudo docker compose -f deploy/pi/compose.yaml down")
 
     # 다 풀리고 다 읽힌 것을 본 다음에만 자리를 바꾼다.

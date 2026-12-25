@@ -24,13 +24,14 @@ describe('resolveProfile', () => {
     expect(resolveProfile('song', { song: { label: '   ', avatar: '' } })).toBe(PROFILES.song);
   });
 
-  it('이름을 바꾸면 이름만 바뀐다', () => {
+  it('이름을 바꾸면 이름과 동그라미의 글자가 바뀐다', () => {
     const resolved = resolveProfile('song', { song: { label: '민수' } });
     expect(resolved.label).toBe('민수');
-    // id·색·이니셜은 카드와 코멘트에 이미 박혀 있다 — 건드리지 않는다.
+    expect(resolved.initials).toBe('민');
+    expect(resolveProfile('song', { song: { label: 'minsu' } }).initials).toBe('M');
+    // id는 카드와 코멘트에 이미 박혀 있고, 색은 그 id의 것이다 — 건드리지 않는다.
     expect(resolved.id).toBe('song');
     expect(resolved.colorToken).toBe(PROFILES.song.colorToken);
-    expect(resolved.initials).toBe(PROFILES.song.initials);
     expect(resolved.avatar).toBeUndefined();
   });
 
@@ -38,6 +39,7 @@ describe('resolveProfile', () => {
     const resolved = resolveProfile('hoyabom', { hoyabom: { avatar: '🐻' } });
     expect(resolved.avatar).toBe('🐻');
     expect(resolved.label).toBe(PROFILES.hoyabom.label);
+    expect(resolveProfile('song', { song: { label: 'songlee' } }).initials).toBe('S');
   });
 
   it('앞뒤 공백은 다듬는다', () => {

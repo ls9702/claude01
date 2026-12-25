@@ -793,6 +793,62 @@ class Import(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("sessions/osaka/data.json", self.files())
 
+    def two_trips(self):
+        """오사카와 제주가 한 세션에 든 옛 서버 — 일행은 서로 다르다."""
+        row = lambda trip, **more: {"tripId": trip, **more}
+        data = {**workspace("오사카"), "trips": {"o": {"id": "o", "title": "오사카"}, "j": {"id": "j", "title": "제주 비밀"}},
+                "columns": {"co": row("o"), "cj": row("j")},
+                "cards": {"ko": row("o", photos=[{"id": "photo-osaka"}]), "kj": row("j", title="제주 비밀 카드", photos=[{"id": "photo-jeju1"}])},
+                "memos": {"mo": row("o", photos=[{"id": "photo-memo1"}]), "mj": row("j", text="제주 비밀 메모")},
+                "drawPages": {"po": row("o", background={"photoId": "photo-paper"}, elements={"e": {"type": "image", "photoId": "photo-stick"}}),
+                              "pj": row("j", title="제주 비밀 그림")},
+                "tombstones": [{"id": "x", "entity": "card", "deletedAt": 1}],
+                "seenBy": {"song": 1, "memo:o:song": 2, "memo:j:song": 3, "card:ko:song": 4, "card:kj:song": 5}}
+        wrap = lambda d: json.dumps({"version": 7, "updatedAt": 1, "data": d})
+        (self.src / "data.json").write_text(wrap(data))
+        (self.src / "daily/workspace-20260901.json").write_text(wrap(data))
+        (self.src / "daily/workspace-20260801.json").write_text(wrap({**data, "trips": {"j": data["trips"]["j"]}}))
+        (self.src / "session.json").write_text(json.dumps({"label": "오사카와 제주 비밀"}))
+        (self.src / "profiles.json").write_text(json.dumps({"song": {"label": "하나"}}))
+        for name in ("photo-osaka", "photo-jeju1", "photo-memo1", "photo-paper", "photo-stick"):
+            (self.src / f"photos/{name}.jpg").write_bytes(JPEG)
+
+    def test_several_trips_must_be_chosen(self):
+        self.two_trips()
+        move = (self.old, "--from", "default", "--to", "osaka", "--dest", self.new)
+        for more in ((), ("--trip", "오사"), ("--trip", "오사카", "--all-trips")):
+            out = self.run_it(*move, *more)
+            self.assertNotEqual(out.returncode, 0, more)
+            self.assertEqual(self.files(), set())
+        out = self.run_it(*move, "--all-trips")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("제주 비밀", (self.new / "sessions/osaka/data.json").read_text())
+
+    def test_one_trip_leaves_the_others_behind(self):
+        self.two_trips()
+        for trip in ("오사카", "o"):
+            shutil.rmtree(self.new / "sessions", ignore_errors=True)
+            out = self.run_it(self.old, "--from", "default", "--to", "osaka", "--trip", trip, "--dest", self.new)
+            self.assertEqual(out.returncode, 0, out.stderr)
+        home = self.new / "sessions/osaka"
+        self.assertEqual({p.stem for p in (home / "photos").iterdir()}, {"photo-osaka", "photo-memo1", "photo-paper", "photo-stick"})
+        self.assertEqual([p.name for p in (home / "daily").iterdir()], ["workspace-20260901.json"])
+        got = json.loads((home / "data.json").read_text())["data"]
+        self.assertEqual([list(got[k]) for k in ("trips", "columns", "cards", "memos", "drawPages")], [["o"], ["co"], ["ko"], ["mo"], ["po"]])
+        self.assertEqual(got["seenBy"], {"song": 1, "memo:o:song": 2, "card:ko:song": 4})
+        self.assertEqual(len(got["tombstones"]), 1)
+        # 어느 파일에도 다른 여행의 글자가 하나도 없어야 한다.
+        for path in home.rglob("*.json"):
+            self.assertNotIn("제주", path.read_text(), path)
+
+    def test_same_title_asks_for_the_id(self):
+        self.two_trips()
+        raw = (self.src / "data.json").read_text()
+        (self.src / "data.json").write_text(json.dumps({**json.loads(raw), "data": {**json.loads(raw)["data"], "trips": {"o": {"title": "여행"}, "j": {"title": "여행"}}}}))
+        out = self.run_it(self.old, "--from", "default", "--to", "osaka", "--trip", "여행", "--dest", self.new)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(self.files(), set())
+
     def test_target_cannot_escape(self):
         out = self.run_it(self.old, "--from", "default", "--to", "../x", "--dest", self.new)
         self.assertNotEqual(out.returncode, 0)
@@ -805,7 +861,12 @@ class Restore(unittest.TestCase):
     def test_round_trip(self):
         home = Path(tempfile.mkdtemp(prefix="tb-restore-"))
         self.addCleanup(shutil.rmtree, home, ignore_errors=True)
-        pi, env = SERVER.parent / "deploy/pi", {**os.environ, "TRIP_HOME": str(home)}
+        # 진짜 도커 대신 정해 준 답만 하는 것을 앞에 세운다 — 이 기계의 도커 상태와 무관하게.
+        fake = home / "bin/docker"
+        fake.parent.mkdir()
+        docker = lambda body: (fake.write_text("#!/bin/sh\n" + body + "\n"), fake.chmod(0o755))
+        docker("exit 0")
+        pi, env = SERVER.parent / "deploy/pi", {**os.environ, "TRIP_HOME": str(home), "PATH": f"{fake.parent}:{os.environ['PATH']}"}
         file = home / "data/sessions/osaka/data.json"
         file.parent.mkdir(parents=True)
         write = lambda version, title: file.write_text(json.dumps({"version": version, "updatedAt": 1, "data": workspace(title)}))
@@ -819,6 +880,14 @@ class Restore(unittest.TestCase):
         broken.write_bytes(b"no")
         self.assertNotEqual(run(broken).returncode, 0)
         self.assertEqual(json.loads(file.read_text())["version"], 9)
+
+        for body, word in (("echo abc123", "내려 주세요"), ("exit 1", "답하지 않아")):
+            docker(body)
+            out = run(backup)
+            self.assertNotEqual(out.returncode, 0)
+            self.assertIn(word, out.stderr)
+            self.assertEqual(json.loads(file.read_text())["version"], 9)
+        docker("exit 0")
 
         out = run(backup)
         self.assertEqual(out.returncode, 0, out.stderr)

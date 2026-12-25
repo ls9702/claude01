@@ -162,6 +162,8 @@ export interface MockApi {
   setLocked: (locked: boolean) => void;
   /** 공지 (M47): what `?meta=1` carries, or `null` to take it down. */
   setNotice: (text: string | null) => void;
+  /** 이 여행의 두 사람 이름 (M47) — 관리자 화면을 거치지 않고. */
+  setProfiles: (next: Record<string, { label?: string; avatar?: string }>) => void;
   /** How many PUTs have been refused with 409 `session_changed` (M46). */
   sessionRejects: () => number;
   /** Every photo filed through `/archive.php`, newest last (M46). */
@@ -1081,6 +1083,9 @@ export async function startMockApi(
     },
     setLocked: (locked: boolean) => {
       current().archived = locked;
+    },
+    setProfiles: (next) => {
+      current().profiles = next;
     },
     setNotice: (text: string | null) => {
       notice = text === null || text.trim() === '' ? null : { text: text.trim(), at: Date.now() };

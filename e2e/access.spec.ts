@@ -84,6 +84,21 @@ test.describe('처음 온 기기', () => {
     await expect(page.getByTestId('access-gate')).toHaveCount(0);
   });
 
+  test('「누구세요?」에는 이 여행의 이름이 뜨고, 서버가 없어도 그 이름이다 (M60)', async ({ page }) => {
+    api.setProfiles({ song: { label: '하나' }, hoyabom: { label: '두리' } });
+    await open(page);
+    // 코드 확인 뒤의 동기화를 막는다 — 이름은 코드를 확인한 그 답에 실려 와야 한다.
+    await page.getByTestId('access-code').fill('osaka-code-1234');
+    let asked = 0;
+    await page.route(`${api.baseUrl}/**`, (route) => (asked++ === 0 ? route.continue() : route.abort()));
+    await page.getByTestId('access-submit').click();
+    // 앞 글자 하나는 동그라미에 든 것이다.
+    await expect(page.getByTestId('profile-option')).toHaveText(['하하나', '두두리']);
+
+    await page.reload();
+    await expect(page.getByTestId('profile-option')).toHaveText(['하하나', '두두리']);
+  });
+
   test('초대 링크는 코드를 대신 치고 주소창에서 지운다', async ({ page }) => {
     await open(page, '/#code=osaka-code-1234');
     await expect(page.getByTestId('profile-picker')).toBeVisible();
@@ -160,6 +175,38 @@ test('코드를 넣기 전에 만든 여행은 처음 만난 세션으로 따라
   await expect(page.getByTestId('trip-card')).toHaveCount(0);
   await synced(page);
   expect(JSON.stringify(api.data())).not.toContain('제주');
+});
+
+test('일행이 함께 보는 자리에서는 새 여행을 직접 골라야 들어온다 (M60)', async ({ page }) => {
+  await open(page);
+  await enter(page, 'osaka-code-1234');
+  await synced(page);
+
+  const trip = (id: string, title: string) => ({
+    id, title, currency: 'KRW', columnOrder: [], sheetOrder: [], createdAt: 1, updatedAt: 1,
+  });
+  const empty = { sheets: {}, columns: {}, cards: {}, days: {}, entries: {}, tombstones: [] };
+  await page.getByTestId('sync-chip').click();
+  await page.getByTestId('sync-import-input').setInputFiles({
+    name: 'backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        exportedAt: 1,
+        workspace: { schemaVersion: 1, trips: { o: trip('o', '오사카'), j: trip('j', '제주') }, ...empty },
+      }),
+    ),
+  });
+
+  const ask = page.getByTestId('import-trips');
+  await expect(ask).toContainText('일행 모두에게 보여요');
+  await expect(ask.getByTestId('import-trips-accept')).toBeDisabled();
+  await ask.getByTestId('import-trip').filter({ hasText: '오사카' }).click();
+  await ask.getByTestId('import-trips-accept').click();
+  await expect(page.getByTestId('sync-notice')).toContainText('여행 1개');
+  await expect
+    .poll(() => Object.keys((api.data() as { trips?: object } | null)?.trips ?? {}), { timeout: 15_000 })
+    .toEqual(['o']);
 });
 
 test('설정에서 초대 링크를 복사한다', async ({ page, context }) => {

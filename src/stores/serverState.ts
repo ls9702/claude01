@@ -10,11 +10,15 @@
  *   notice    the administrator's one-line 공지          (M47)
  *   profiles  per-session display names / avatars        (M47)
  *
- * Deliberately *not* persisted. Every one of these is re-learned within one
- * poll of opening the app, and a stale copy from three days ago showing a 공지
- * that has since been taken down would be worse than showing nothing. The one
- * thing that *is* remembered across reloads is which notice this device has
- * dismissed, and that lives in `sync/notice.ts` where the dismissal is made.
+ * Deliberately *not* persisted, with one exception. Every one of these is
+ * re-learned within one poll of opening the app, and a stale copy from three
+ * days ago showing a 공지 that has since been taken down would be worse than
+ * showing nothing. Which notice this device has dismissed is remembered too, but
+ * that lives in `sync/notice.ts` where the dismissal is made.
+ *
+ * 예외는 **이름**이다 (M60). 여행마다 일행이 다르므로 기본 이름은 대개 남의
+ * 이름이고, 비행기 안에서 열면 한 번도 다시 배우지 못한다. 며칠 묵은 이름은
+ * 그래도 그 사람의 이름이다.
  */
 
 import { create } from 'zustand';
@@ -37,6 +41,27 @@ export interface ServerStateStore {
   reset: () => void;
 }
 
+const PROFILES_KEY = 'trip-board/server-profiles';
+
+/** 마지막으로 들은 이름들. 없거나 읽을 수 없으면 `null` — 기본 이름을 쓴다. */
+export function loadRememberedProfiles(): ProfileOverrides | null {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(PROFILES_KEY) ?? 'null');
+    return typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as ProfileOverrides | null) : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberProfiles(profiles: ProfileOverrides | null): void {
+  try {
+    if (profiles) localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+    else localStorage.removeItem(PROFILES_KEY);
+  } catch {
+    /* 사생활 보호 모드 — 다음에 열 때 다시 배운다 */
+  }
+}
+
 const EMPTY = {
   session: DEFAULT_SESSION_ID,
   locked: false,
@@ -46,8 +71,10 @@ const EMPTY = {
 
 export const useServerStateStore = create<ServerStateStore>()((set) => ({
   ...EMPTY,
+  profiles: loadRememberedProfiles(),
 
-  applyMeta: (meta) =>
+  applyMeta: (meta) => {
+    if (meta.profiles !== undefined) rememberProfiles(meta.profiles);
     set((state) => ({
       session: meta.session ?? state.session,
       locked: meta.locked === true,
@@ -55,9 +82,13 @@ export const useServerStateStore = create<ServerStateStore>()((set) => ({
       // server — and must leave what we have alone. `null` is an answer.
       notice: meta.notice === undefined ? state.notice : meta.notice,
       profiles: meta.profiles === undefined ? state.profiles : meta.profiles,
-    })),
+    }));
+  },
 
-  reset: () => set({ ...EMPTY }),
+  reset: () => {
+    rememberProfiles(null);
+    set({ ...EMPTY });
+  },
 }));
 
 /** The store as a plain read, for modules that must not subscribe. */
