@@ -38,6 +38,9 @@ import type { AddressInfo } from 'node:net';
  */
 
 /** Same envelope shape the PHP endpoint stores. */
+/** 여행의 일행 — `profiles.json`과 같은 모양 (M47 · M61). */
+type ProfileRows = Record<string, { label?: string; avatar?: string; left?: boolean }>;
+
 export interface MockEnvelope {
   version: number;
   updatedAt: number;
@@ -162,8 +165,8 @@ export interface MockApi {
   setLocked: (locked: boolean) => void;
   /** 공지 (M47): what `?meta=1` carries, or `null` to take it down. */
   setNotice: (text: string | null) => void;
-  /** 이 여행의 두 사람 이름 (M47) — 관리자 화면을 거치지 않고. */
-  setProfiles: (next: Record<string, { label?: string; avatar?: string }>) => void;
+  /** 이 여행의 일행 (M47 · M61) — 관리자 화면을 거치지 않고. */
+  setProfiles: (next: ProfileRows) => void;
   /** How many PUTs have been refused with 409 `session_changed` (M46). */
   sessionRejects: () => number;
   /** Every photo filed through `/archive.php`, newest last (M46). */
@@ -317,7 +320,7 @@ interface MockSession {
   photos: Map<string, Buffer>;
   /** `YYYYMMDD` → the envelope that day's first save preserved (M30/M47). */
   daily: Map<string, MockEnvelope>;
-  profiles: Record<string, { label?: string; avatar?: string }>;
+  profiles: ProfileRows;
   /** When the administrator last restored this session (M47). `0` = never. */
   restoredAt: number;
 }
@@ -413,6 +416,7 @@ export async function startMockApi(
     dataBytes: item.stored ? JSON.stringify(item.stored).length : 0,
     photoBytes: [...item.photos.values()].reduce((sum, buf) => sum + buf.length, 0),
     photoCount: item.photos.size,
+    profiles: Object.keys(item.profiles).length > 0 ? item.profiles : null,
   });
 
   /** Every admin response is the whole state — same rule as the PHP. */
@@ -526,14 +530,19 @@ export async function startMockApi(
 
       if (action === 'profiles') {
         const item = sessions.get(id) ?? newSession(id);
-        const incoming = (body.profiles ?? {}) as Record<string, { label?: string; avatar?: string }>;
-        const out: Record<string, { label?: string; avatar?: string }> = {};
-        for (const profileId of ['song', 'hoyabom']) {
+        const incoming = (body.profiles ?? {}) as ProfileRows;
+        const out: ProfileRows = {};
+        for (const profileId of ['song', 'hoyabom', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8']) {
           const value = incoming[profileId];
           const nextLabel = value?.label?.trim() ?? '';
           const avatar = value?.avatar?.trim() ?? '';
-          if (nextLabel || avatar) {
-            out[profileId] = { ...(nextLabel ? { label: nextLabel } : {}), ...(avatar ? { avatar } : {}) };
+          const left = value?.left === true;
+          if (nextLabel || avatar || left) {
+            out[profileId] = {
+              ...(nextLabel ? { label: nextLabel } : {}),
+              ...(avatar ? { avatar } : {}),
+              ...(left ? { left } : {}),
+            };
           }
         }
         item.profiles = out;

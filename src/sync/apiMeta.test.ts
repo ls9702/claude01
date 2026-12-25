@@ -32,6 +32,12 @@ describe('readNotice', () => {
 });
 
 describe('readProfileOverrides', () => {
+  it('여행에서 빠졌다는 표시를 읽는다 — 이름이 없어도 (M61)', () => {
+    expect(
+      readProfileOverrides({ profiles: { hoyabom: { left: true }, p3: { label: '세찬', left: true }, p4: { left: 1 } } }),
+    ).toEqual({ hoyabom: { left: true }, p3: { label: '세찬', left: true } });
+  });
+
   it('프로필을 말하지 않는 서버는 null이다', () => {
     expect(readProfileOverrides({ version: 1 })).toBeNull();
     expect(readProfileOverrides({ profiles: null })).toBeNull();

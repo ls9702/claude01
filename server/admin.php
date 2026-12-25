@@ -196,6 +196,8 @@ function list_sessions(string $dataDir, string $active, array $sites = []): arra
             'dataBytes'  => is_file($dataFile) ? (int) filesize($dataFile) : 0,
             'photoBytes' => $photos['bytes'],
             'photoCount' => $photos['count'],
+            // 여행마다 제 이름을 싣는다 (M61) — 안 실으면 다른 여행의 빈 칸을 저장해 이름을 지운다.
+            'profiles'   => profiles_state($dataDir, $id),
         ];
     }
     return $out;
@@ -539,7 +541,7 @@ if ($action === 'profiles') {
     // is deliberately unable to invent one.
     $incoming = isset($request['profiles']) && is_array($request['profiles']) ? $request['profiles'] : [];
     $out = [];
-    foreach (['song', 'hoyabom'] as $profileId) {
+    foreach (TB_PROFILE_IDS as $profileId) {
         $value = $incoming[$profileId] ?? null;
         if (!is_array($value)) {
             continue;
@@ -552,6 +554,10 @@ if ($action === 'profiles') {
         }
         if ($avatar !== '') {
             $row['avatar'] = $avatar;
+        }
+        // 여행에서 빠진 사람 (M61). 이름은 남긴다 — 그 사람이 쓴 글이 남아 있다.
+        if (($value['left'] ?? null) === true) {
+            $row['left'] = true;
         }
         if ($row !== []) {
             $out[$profileId] = $row;

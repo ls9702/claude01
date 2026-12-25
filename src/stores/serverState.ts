@@ -32,11 +32,13 @@ export interface ServerStateStore {
   locked: boolean;
   /** The current 공지, or `null`. */
   notice: ServerNotice | null;
-  /** Display overrides for the two profiles, or `null` for "use the defaults". */
+  /** Who is on the trip, or `null` for "use the defaults". */
   profiles: ProfileOverrides | null;
 
   /** Adopts everything a meta/envelope response carried. */
   applyMeta: (meta: SyncMeta) => void;
+  /** 관리자가 방금 저장한 일행 — 다음 폴링을 기다리지 않고 이 기기부터 (M61). */
+  applyProfiles: (profiles: ProfileOverrides | null) => void;
   /** Back to "we have not heard from a server" (해제, and tests). */
   reset: () => void;
 }
@@ -83,6 +85,11 @@ export const useServerStateStore = create<ServerStateStore>()((set) => ({
       notice: meta.notice === undefined ? state.notice : meta.notice,
       profiles: meta.profiles === undefined ? state.profiles : meta.profiles,
     }));
+  },
+
+  applyProfiles: (profiles) => {
+    rememberProfiles(profiles);
+    set({ profiles });
   },
 
   reset: () => {

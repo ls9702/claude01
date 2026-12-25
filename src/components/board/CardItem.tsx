@@ -287,7 +287,7 @@ export function CardSurface({
         {hasNewComments && !terse ? (
           <span
             data-testid="card-new-comments"
-            title="상대가 남긴 새 코멘트가 있어요"
+            title="다른 사람이 남긴 새 코멘트가 있어요"
             className={`${UNREAD_BADGE_CLASS} mt-0.5`}
           >
             NEW

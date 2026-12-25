@@ -2700,7 +2700,7 @@ export default function DrawEditor({ page, onClose }: { page: DrawPage; onClose:
             ))}
           </div>
           <p className="mt-3 text-micro font-normal text-ink-faint">
-            무늬는 페이지에 저장돼요(두 사람에게 같이 보입니다). 도구 바의 「스냅」은
+            무늬는 페이지에 저장돼요(일행 모두에게 같이 보입니다). 도구 바의 「스냅」은
             이 기기의 손버릇이라 따로예요 — {DRAW_GRID}px 격자에 맞춰 그려집니다.
           </p>
         </Sheet>

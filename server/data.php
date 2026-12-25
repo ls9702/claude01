@@ -210,9 +210,10 @@ function read_notice(string $dataDir)
 /**
  * Per-session display names and emoji avatars (M47), or `null`.
  *
- * Presentation only, and outside the workspace on purpose: the **ids** stay
- * `song`/`hoyabom` because they are written into every card, comment and
- * receipt, so this needs no schema change and no migration. An empty file — the
+ * Presentation only, and outside the workspace on purpose: the **ids**
+ * (`TB_PROFILE_IDS`) are written into every card, comment and receipt and never
+ * change, so this needs no schema change and no migration. `left` marks someone
+ * who is no longer on the trip (M61); their name stays for what they wrote. An empty file — the
  * state of every session that has never been edited — answers `null`, and the
  * client draws exactly what it has always drawn.
  */
@@ -230,6 +231,9 @@ function read_profiles(string $sessionDir)
         }
         if (isset($value['avatar']) && is_string($value['avatar']) && trim($value['avatar']) !== '') {
             $row['avatar'] = trim($value['avatar']);
+        }
+        if (($value['left'] ?? null) === true) {
+            $row['left'] = true;
         }
         if ($row !== []) {
             $out[$id] = $row;

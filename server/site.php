@@ -35,6 +35,14 @@ const TB_FAIL_WINDOW_SEC = 900;
 /** 기억하는 주소의 상한 — 봇넷이 이 파일로 디스크를 채우지 못하게 한다. */
 const TB_FAIL_MAX_IPS = 2000;
 
+/**
+ * 한 여행에 설 수 있는 사람들 — `src/profile/profile.ts`의 `PROFILE_IDS`와 같다 (M61).
+ *
+ * 이 id가 카드·코멘트·메모·읽음 기록에 그대로 적힌다. 앞의 둘은 M13부터의 이름이고
+ * 바꿀 수 없다. 화면에 뜨는 이름은 세션마다 `profiles.json`이 정한다.
+ */
+const TB_PROFILE_IDS = ['song', 'hoyabom', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+
 /** 견본에 적혀 있는 값. 저장소가 공개라 누구나 아는 코드다. */
 const TB_SAMPLE_PREFIX = 'change-me';
 

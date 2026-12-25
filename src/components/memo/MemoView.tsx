@@ -375,7 +375,7 @@ export default function MemoView() {
       {asking ? (
         <ConfirmDialog
           title="이 메시지를 삭제할까요?"
-          description="상대방 화면에서도 「삭제된 메시지」로 바뀌어요."
+          description="다른 사람 화면에서도 「삭제된 메시지」로 바뀌어요."
           onConfirm={confirmDelete}
           onCancel={() => setAsking(null)}
           testId="memo-delete-confirm"

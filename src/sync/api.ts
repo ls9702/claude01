@@ -72,7 +72,7 @@ export interface SyncMeta {
   locked?: boolean;
   /** The administrator's 공지, or `null` when there is none (M47). */
   notice?: ServerNotice | null;
-  /** Per-session display overrides for the two profiles (M47). */
+  /** Who is on this trip and how they are drawn (M47 · M61). */
   profiles?: ProfileOverrides | null;
   /**
    * When the administrator last restored this session from a backup (M47).
@@ -94,13 +94,11 @@ export interface ServerNotice {
 /**
  * What the administrator may change about how a person is drawn (M47).
  *
- * Presentation only, keyed by the two profile ids the app has always had.
- * The **ids** stay `song` / `hoyabom` because they are written into every card,
- * comment and receipt — renaming those would rewrite history. What is on the
- * screen is a label and an avatar, and those are the two things a different
- * group of two people actually needs to change.
+ * Keyed by the profile ids (`profile/profile`의 `PROFILE_IDS`), which are written
+ * into every card, comment and receipt and therefore never change — renaming
+ * those would rewrite history. `left`는 여행에서 빠진 사람이다 (M61).
  */
-export type ProfileOverrides = Record<string, { label?: string; avatar?: string }>;
+export type ProfileOverrides = Record<string, { label?: string; avatar?: string; left?: true }>;
 
 /** {@link SyncMeta} with the payload attached. */
 export interface SyncEnvelope extends SyncMeta {
@@ -255,8 +253,13 @@ export function readProfileOverrides(body: unknown): ProfileOverrides | null {
     const avatar = typeof value.avatar === 'string' ? value.avatar.trim() : '';
     // An override that overrides nothing is not stored: the defaults must stay
     // the defaults, byte for byte, on a server that has never been edited.
-    if (label === '' && avatar === '') continue;
-    out[id] = { ...(label ? { label } : {}), ...(avatar ? { avatar } : {}) };
+    const left = value.left === true;
+    if (label === '' && avatar === '' && !left) continue;
+    out[id] = {
+      ...(label ? { label } : {}),
+      ...(avatar ? { avatar } : {}),
+      ...(left ? { left } : {}),
+    };
   }
   return Object.keys(out).length > 0 ? out : null;
 }

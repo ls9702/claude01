@@ -5,7 +5,7 @@
 
 ## 1. 프로젝트 한 줄 요약
 
-2인(songlee=S, hoyabom=HB) 전용 여행 계획 PWA. 브레인스토밍 칸반 보드 → 일자별 타임시트(05시 경계) 드래그 배치 → 지도 동선 → 지출/결산 → AI 도우미(Claude, 추천·대화) → 드로우 보드(손그림·스티커·사진·컬러 보드·선택/리사이즈·PNG, M52a~M53). 라즈베리 파이 자가호스팅 + 자동 동기화.
+일행 여덟 명까지 함께 쓰는 여행 계획 PWA (처음에는 songlee=S, hoyabom=HB 둘의 것이었다). 브레인스토밍 칸반 보드 → 일자별 타임시트(05시 경계) 드래그 배치 → 지도 동선 → 지출/결산 → AI 도우미(Claude, 추천·대화) → 드로우 보드(손그림·스티커·사진·컬러 보드·선택/리사이즈·PNG, M52a~M53). 라즈베리 파이 자가호스팅 + 자동 동기화.
 
 ## 2. 운영 현황 (M56부터 — 라즈베리 파이)
 
@@ -38,7 +38,7 @@ src/
   archive/               ← archiveFiles(순수 규칙)·archiveApi (M46)
   timeline/              ← dayWindow(05시 경계 핵심!)·layout·route·gap·today·dayLabel — 전부 순수함수+테스트
   ai/                    ← aiClient(ai.php)·**chatClient(chat.php, SSE)·chatText(답의 작은 마크다운)**·prompts·aiSettings — 키는 서버에만
-  profile/               ← 2인 프로필 (song/hoyabom)
+  profile/               ← 일행 프로필 (자리 여덟: song/hoyabom/p3~p8)
   draw/                  ← simplify(RDP+양자화)·geometry(도형·맞힘·글자폭·스냅·스무딩)·transform(리사이즈·마퀴·복붙)·pages(이름·목록·겹침 순서)·limits(용량 경고)·tools(색 41·굵기·스티커·격자·지우개 크기)·**png(내보내기)** — 순수함수+테스트 (M52a~M53)
   components/            ← layout/trips/board/timeline/map/ai/**draw**/common — 디자인 시스템은 index.css @theme + common/formStyles.ts
   utils/                 ← time·money·spend·colors·photos·flights·geo·url…
@@ -54,7 +54,7 @@ docs/                    ← deploy-pi.md(설치·운영)·HANDOFF.md(이 문서
 2. **Playwright 1.56.1 고정** — 컨테이너의 chromium 빌드(1194)와 맞물림. 업그레이드·`playwright install` 금지.
 3. **하루 경계는 05시** (`timeline/dayWindow.ts`): 새벽(00~05시) 엔트리는 전날 창에 표시·집계. 일자 단위 UI는 반드시 windowed 트윈(daySpendWindowed 등) 사용, 달력 트윈은 결산/여행 범위용.
 4. 병합은 엔티티 LWW + 톰스톤(30일 TTL) + 정렬배열 재조정 (`sync/merge.ts`). 사진 바이트는 워크스페이스 JSON 밖(별도 idb + image.php).
-5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1658 / e2e 342 / 서버 67** (M60 — `tripSubset.test` 4건, `access`·`safety.spec` 3건, 옮기기 시험 3건. 그 전 M59가 1654/339/64 — `ux.spec` 7건. 그 전 M55가 1632/316 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
+5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1664 / e2e 344 / 서버 68** (M61 — `people.spec` 2건, `rosterOf` 5건, 일행 시험 1건. 그 전 M60이 1658/342/67 — `tripSubset.test` 4건, `access`·`safety.spec` 3건, 옮기기 시험 3건. 그 전 M59가 1654/339/64 — `ux.spec` 7건. 그 전 M55가 1632/316 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
 6. 테스트ID·문구는 추가만(기존 것 변경 시 해당 스펙 최소 수정 + 커밋 메시지에 기록). 드래그 e2e는 스텝 이동+`--repeat-each` 재확인.
 7. 커밋은 마일스톤 단위, 브랜치 `claude/mobile-macbook-session-sync-xs40tt`, PR 안 만듦. 모델명·세션 링크 외 AI 흔적을 저장소에 남기지 않음(커밋 트레일러는 기존 형식 유지).
 8. 사용자 워크플로우 선호: **블록 단위로 Opus 서브에이전트에 위임**, 메인 세션이 검증·커밋. 큰 변경엔 적대적 검수 패스 추가. 완료 시 배포용 zip 패키지 제공.
@@ -715,7 +715,20 @@ Shift+클릭이 있고, 팝오버를 띄우면 그 다음 클릭이 팝오버 �
 **이름은 기기에 기억한다**(`serverState.ts`). 기본 이름은 두 사람만의 것이라 다른 일행의 화면에
 뜨면 틀린 이름이다. 코드를 확인한 답에서 바로 받고, 오프라인에서는 마지막으로 들은 것을 쓴다.
 
-프로필 id는 여전히 `song`·`hoyabom` 둘뿐이다. 한 여행에 셋 이상은 아직 못 쓴다.
+### M61 — 한 여행에 여덟 명까지 (2026-12-25)
+
+**자리(id)와 사람(이름)을 나눈다.** 자리는 `song`·`hoyabom`·`p3`~`p8` 여덟로 고정이고 카드·메모·읽음
+기록에 그대로 적힌다. 누가 앉았는지는 세션의 `profiles.json`이 정한다. 자리 목록은 **세 곳이 같아야
+한다**: `profile.ts`의 `PROFILE_IDS`, `site.php`의 `TB_PROFILE_IDS`(시험이 둘을 맞춰 본다), 옮기기 도구의
+`PEOPLE`. 스키마는 그대로다.
+
+**누가 있는가는 `rosterOf` 하나가 정한다.** 처음 두 자리는 `left`가 아니면 있고, 나머지는 이름이 있어야
+있다. 그래서 아무것도 정하지 않은 옛 세션은 예전처럼 둘이다. `left`는 고르는 목록에서만 내리고 이름은
+남긴다 — 접속을 막는 것이 아니다(코드는 여행마다 하나다).
+
+`admin.php`의 세션 줄마다 `profiles`가 실린다. 전에는 지금 주소의 것만 실려서, 다른 여행의 빈 칸을
+저장하면 그 여행의 이름이 지워졌다. 저장한 기기는 `applyProfiles`로 바로 바뀐다 — `pollOnce`는 저장이
+밀려 있으면 조용히 건너뛴다. `MAX_CONFLICT_RETRIES`는 자리 수에 맞춰 8이다.
 
 ## 6. 보류/백로그 (토론·검수에서 합의된 순서)
 

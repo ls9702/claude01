@@ -21,7 +21,7 @@ import {
   importJson,
   readBackupFile,
 } from '../../sync/exportImport';
-import { otherProfileId, useProfileDef, useProfileStore } from '../../profile/profile';
+import { useProfileDef, useProfileDefs, useProfileStore } from '../../profile/profile';
 import { formatBytes, photoUsage } from '../../utils/photos';
 import { formatStamp } from '../../utils/time';
 import { copyText } from '../../utils/clipboard';
@@ -73,7 +73,7 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
 }
 
 /**
- * 프로필 — who this device is, and when the other one was last on (M13).
+ * 프로필 — who this device is, and when the others were last on (M13 · M61).
  *
  * First section of the only settings screen there is, because it is the only
  * one that changes what gets *written*: every card, comment and receipt from
@@ -93,11 +93,9 @@ function ProfileSection() {
   // Hooks first, bail-out after: `profileId` is null only in a test that mounts
   // this section on its own, and rules-of-hooks does not care why.
   const me = useProfileDef(profileId ?? 'song');
-  const other = useProfileDef(otherProfileId(profileId ?? 'song'));
+  const others = useProfileDefs().filter((person) => person.id !== me.id);
 
   if (!profileId) return null;
-
-  const seen = seenBy?.[other.id];
 
   return (
     <div>
@@ -121,17 +119,24 @@ function ProfileSection() {
         </button>
       </div>
 
-      {/* 누가 봤는지: the *other* person's stamp, because this device already
+      {/* 누가 봤는지: everyone's stamp but mine, because this device already
           knows perfectly well when it was last used itself. */}
-      <p
-        data-testid="profile-seen"
-        data-profile={other.id}
-        data-at={typeof seen === 'number' ? seen : ''}
-        className="mt-2 text-micro font-normal text-ink-faint"
-      >
-        {other.label} ·{' '}
-        {typeof seen === 'number' ? `마지막 접속 ${formatStamp(seen)}` : '아직 접속 기록 없음'}
-      </p>
+      <ul className="mt-2 space-y-0.5 text-micro font-normal text-ink-faint">
+        {others.map((other) => {
+          const seen = seenBy?.[other.id];
+          return (
+            <li
+              key={other.id}
+              data-testid="profile-seen"
+              data-profile={other.id}
+              data-at={typeof seen === 'number' ? seen : ''}
+            >
+              {other.label} ·{' '}
+              {typeof seen === 'number' ? `마지막 접속 ${formatStamp(seen)}` : '아직 접속 기록 없음'}
+            </li>
+          );
+        })}
+      </ul>
 
       {switching ? (
         <ProfilePicker

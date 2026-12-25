@@ -19,7 +19,7 @@
  *   usually on a phone. `HTTP 409` is not an answer.
  */
 
-import type { ProfileOverrides, ServerNotice } from '../sync/api';
+import { readProfileOverrides, type ProfileOverrides, type ServerNotice } from '../sync/api';
 import { isConfigured, loadSettings, normalizeBaseUrl, type SyncSettings } from '../sync/settings';
 
 /** How long an admin request may take before we call it offline. */
@@ -41,6 +41,8 @@ export interface AdminSession {
   dataBytes: number;
   photoBytes: number;
   photoCount: number;
+  /** 이 여행의 일행 (M61). `undefined`는 아직 싣지 않는 옛 서버다. */
+  profiles?: ProfileOverrides | null;
 }
 
 /** Where 사진 보관 files things, and whether it can. */
@@ -238,6 +240,7 @@ function parseSession(raw: unknown): AdminSession | null {
     dataBytes: num(raw.dataBytes),
     photoBytes: num(raw.photoBytes),
     photoCount: num(raw.photoCount),
+    ...('profiles' in raw ? { profiles: readProfileOverrides(raw) } : {}),
   };
 }
 
@@ -269,7 +272,7 @@ export function parseAdminState(body: unknown): AdminState {
       ? { diskFree: num(usageRaw.diskFree), diskTotal: num(usageRaw.diskTotal), at: num(usageRaw.at) }
       : null,
     notice: noticeText ? { text: noticeText, at: num(noticeRaw?.at) } : null,
-    profiles: isRecord(body.profiles) ? (body.profiles as ProfileOverrides) : null,
+    profiles: readProfileOverrides(body),
     sites: (Array.isArray(body.sites) ? body.sites : [])
       .map((raw) => (isRecord(raw) ? { host: str(raw.host), session: str(raw.session) } : null))
       .filter((site): site is AdminSite => site !== null && site.host !== '' && site.session !== ''),

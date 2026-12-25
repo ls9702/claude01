@@ -53,8 +53,13 @@ import { isConfigured, loadSettings, type SyncSettings } from './settings';
 /** How long the workspace has to stay quiet before we push it. */
 export const PUSH_DEBOUNCE_MS = 4_000;
 
-/** How many times a push may lose a 409 race before we give up on this run. */
-export const MAX_CONFLICT_RETRIES = 3;
+/**
+ * How many times a push may lose a 409 race before we give up on this run.
+ *
+ * 여덟 자리에 맞춘 수다 (M61). 모두가 동시에 저장하면 맨 끝 사람은 일곱 번 밀리는데,
+ * 그보다 적으면 아무 잘못 없는 저장이 「충돌이 반복돼요」로 끝난다.
+ */
+export const MAX_CONFLICT_RETRIES = 8;
 
 /* ------------------------------------------------------------------ *
  * Module state

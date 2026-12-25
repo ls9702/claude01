@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROFILES, resolveProfile } from './profile';
+import { PROFILES, resolveProfile, rosterOf } from './profile';
 
 /**
  * 세션마다 다른 두 사람 (M47).
@@ -54,5 +54,30 @@ describe('resolveProfile', () => {
     resolveProfile('song', { song: { label: '민수', avatar: '🙂' } });
     expect(PROFILES.song.label).toBe('songlee');
     expect(PROFILES.song.avatar).toBeUndefined();
+  });
+});
+
+describe('rosterOf — 이 여행에 누가 있는가 (M61)', () => {
+  it('아무것도 정하지 않은 여행은 예전 그대로 두 사람이다', () => {
+    for (const none of [null, undefined, {}]) expect(rosterOf(none)).toEqual(['song', 'hoyabom']);
+    expect(rosterOf({ song: { label: '하나' } })).toEqual(['song', 'hoyabom']);
+  });
+
+  it('이름이 적힌 자리가 순서대로 붙는다', () => {
+    expect(rosterOf({ p5: { label: '다섯' }, p3: { label: '세찬' } })).toEqual(['song', 'hoyabom', 'p3', 'p5']);
+  });
+
+  it('빠진 사람은 목록에 없지만 이름은 남는다', () => {
+    const overrides = { hoyabom: { left: true as const }, p3: { label: '세찬', left: true as const }, p4: { label: '네모' } };
+    expect(rosterOf(overrides)).toEqual(['song', 'p4']);
+    expect(resolveProfile('p3', overrides).label).toBe('세찬');
+  });
+
+  it('모두 빠졌으면 고를 것이 없는 화면 대신 처음 두 자리다', () => {
+    expect(rosterOf({ song: { left: true }, hoyabom: { left: true } })).toEqual(['song', 'hoyabom']);
+  });
+
+  it('모르는 자리는 세지 않는다', () => {
+    expect(rosterOf({ p9: { label: '아홉' } })).toEqual(['song', 'hoyabom']);
   });
 });

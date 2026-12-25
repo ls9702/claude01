@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // vitest runs under `node`, where `localStorage` does not exist — and this
@@ -28,7 +29,6 @@ import {
   getActiveProfileId,
   isProfileId,
   loadProfile,
-  otherProfile,
   saveProfile,
   useProfileStore,
 } from './profile';
@@ -41,8 +41,11 @@ beforeEach(() => {
 });
 
 describe('PROFILES', () => {
-  it('describes exactly the two people this app is for', () => {
-    expect(PROFILE_IDS).toEqual(['song', 'hoyabom']);
+  it('여덟 자리이고, 처음 둘은 M13부터의 두 사람 그대로다', () => {
+    // 서버의 `TB_PROFILE_IDS`와 같아야 한다 — 한쪽만 늘리면 그 사람의 대화가 400이다.
+    expect(PROFILE_IDS).toEqual(['song', 'hoyabom', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8']);
+    const php = readFileSync('server/site.php', 'utf8').match(/TB_PROFILE_IDS = \[(.*?)\]/)?.[1];
+    expect(php?.match(/[a-z0-9]+/g)).toEqual([...PROFILE_IDS]);
     expect(PROFILES.song).toEqual({
       id: 'song',
       label: 'songlee',
@@ -57,20 +60,19 @@ describe('PROFILES', () => {
     });
   });
 
-  it('pairs each profile with the other one', () => {
-    expect(otherProfile('song').id).toBe('hoyabom');
-    expect(otherProfile('hoyabom').id).toBe('song');
+  it('자리마다 색이 다르다 — 첫 글자가 같은 두 사람을 가르는 것은 색뿐이다', () => {
+    expect(new Set(PROFILE_IDS.map((id) => PROFILES[id].colorToken)).size).toBe(PROFILE_IDS.length);
   });
 });
 
 describe('isProfileId', () => {
-  it('accepts the two known ids', () => {
+  it('accepts the known ids', () => {
     expect(isProfileId('song')).toBe(true);
     expect(isProfileId('hoyabom')).toBe(true);
   });
 
   it('rejects everything else', () => {
-    for (const value of ['', 'SONG', 'songlee', 'hoya', null, undefined, 3, {}, ['song']]) {
+    for (const value of ['', 'SONG', 'songlee', 'hoya', 'p1', 'p9', 'P3', null, undefined, 3, {}, ['song']]) {
       expect(isProfileId(value)).toBe(false);
     }
   });

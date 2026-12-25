@@ -20,12 +20,14 @@ import {
   type AdminState,
 } from '../../admin/adminApi';
 import { runKeyChecks, type KeyCheck } from '../../admin/keyCheck';
-import { PROFILE_IDS, PROFILES, type ProfileId } from '../../profile/profile';
+import type { ProfileOverrides } from '../../sync/api';
+import { useServerStateStore } from '../../stores/serverState';
 import { normalizeSessionId } from '../../sync/session';
 import { pollOnce, syncNow } from '../../sync/syncEngine';
 import { formatBytes } from '../../utils/photos';
 import ConfirmDialog from './ConfirmDialog';
 import Icon from './Icon';
+import SessionPeople from './SessionPeople';
 import Sheet from './Sheet';
 import {
   BTN_SIZE_SM,
@@ -171,11 +173,11 @@ interface SessionRowProps {
   onRename: (label: string) => void;
   onArchived: (archived: boolean) => void;
   onExport: () => void;
-  onProfiles: (profiles: Record<string, { label?: string; avatar?: string }>) => void;
+  onProfiles: (profiles: ProfileOverrides) => void;
   backups: AdminBackup[] | null;
   onLoadBackups: () => void;
   onRestore: (date: string) => void;
-  profiles: Record<string, { label?: string; avatar?: string }> | null;
+  profiles: ProfileOverrides | null;
 }
 
 /**
@@ -204,26 +206,6 @@ function SessionRow({
   profiles,
 }: SessionRowProps) {
   const [label, setLabel] = useState(session.label);
-  /**
-   * The two people's names, prefilled only for the **active** session.
-   *
-   * `admin.php` reports the overrides of the session everybody is currently in
-   * (that is the one `?meta=1` has to serve), so prefilling another row's boxes
-   * from it would show one session's names under a different session's heading.
-   * An empty box means "the default", which is the honest thing to show when we
-   * have not been told otherwise.
-   */
-  const [draft, setDraft] = useState<Record<string, { label: string; avatar: string }>>(() =>
-    Object.fromEntries(
-      PROFILE_IDS.map((id) => [
-        id,
-        session.active
-          ? { label: profiles?.[id]?.label ?? '', avatar: profiles?.[id]?.avatar ?? '' }
-          : { label: '', avatar: '' },
-      ]),
-    ),
-  );
-
   const total = session.dataBytes + session.photoBytes;
 
   return (
@@ -312,51 +294,12 @@ function SessionRow({
             </div>
           </div>
 
-          {/* 프로필 (M47) — 이름과 이모지만. id는 카드·코멘트에 박혀 있다. */}
-          <div>
-            <h4 className={LABEL_CLASS}>이 세션의 두 사람</h4>
-            {PROFILE_IDS.map((id: ProfileId) => (
-              <div key={id} className="mt-1 flex items-center gap-2">
-                <span className="w-16 shrink-0 text-micro text-ink-faint">{PROFILES[id].label}</span>
-                <input
-                  data-testid={`admin-profile-label-${id}`}
-                  value={draft[id]?.label ?? ''}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      [id]: { ...current[id], label: event.target.value },
-                    }))
-                  }
-                  placeholder={PROFILES[id].label}
-                  className={`${INLINE_INPUT_CLASS} min-w-0 flex-1`}
-                />
-                <input
-                  data-testid={`admin-profile-avatar-${id}`}
-                  value={draft[id]?.avatar ?? ''}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      [id]: { ...current[id], avatar: event.target.value },
-                    }))
-                  }
-                  placeholder="🙂"
-                  className={`${INLINE_INPUT_CLASS} w-16 shrink-0 text-center`}
-                />
-              </div>
-            ))}
-            <button
-              type="button"
-              data-testid="admin-profiles-save"
-              onClick={() => onProfiles(draft)}
-              disabled={busy}
-              className={`${withBtnSize(SECONDARY_BUTTON_CLASS, BTN_SIZE_SM)} mt-2`}
-            >
-              프로필 저장
-            </button>
-            <p className="mt-1 text-micro font-normal text-ink-faint">
-              비워 두면 기본 이름(songlee · hoyabom)을 써요.
-            </p>
-          </div>
+          {/* 여행마다 제 이름을 싣는다 (M61). 싣지 않는 서버에서는 이 주소의 여행 것만 안다. */}
+          <SessionPeople
+            profiles={session.profiles === undefined && session.active ? profiles : session.profiles}
+            busy={busy}
+            onSave={onProfiles}
+          />
 
           {/* 백업 — the only thing here that overwrites a workspace. */}
           <div>
@@ -632,8 +575,11 @@ export default function AdminSheet({ onClose }: { onClose: () => void }) {
                 }
                 onProfiles={(profiles) =>
                   void guard(async () => {
-                    adopt(await adminSetProfiles(session.id, profiles));
-                    return { tone: 'ok', text: '프로필을 저장했어요' };
+                    const next = await adminSetProfiles(session.id, profiles);
+                    adopt(next);
+                    // `pollOnce`는 저장이 밀려 있으면 건너뛴다. 이 답이 곧 새 명단이므로 바로 쓴다 (M61).
+                    useServerStateStore.getState().applyProfiles(next.profiles);
+                    return { tone: 'ok', text: '일행을 저장했어요' };
                   })
                 }
                 onLoadBackups={() =>

@@ -150,6 +150,22 @@ class ByDomain(Server):
         self.assertTrue((self.root / "archive/osaka-2026/a.jpg").is_file())
         self.assertEqual(self.call("POST", "/archive.php?name=a.jpg", JEJU, JEJU_CODE, JPEG)[1]["error"], "no_folder")
 
+    def test_up_to_eight_people_and_each_trip_has_its_own(self):
+        def save(session, profiles):
+            return self.call("POST", "/admin.php", OSAKA, admin=ADMIN, body={"action": "profiles", "id": session, "profiles": profiles})
+
+        crew = {"song": {"label": "하나"}, "hoyabom": {"label": "두리", "left": True}, "p3": {"label": "세찬"}, "p8": {"label": "여덟"}}
+        status, state = save("osaka", {**crew, "p9": {"label": "없는 자리"}, "p4": {"label": " "}, "p5": {"left": "yes"}})
+        self.assertEqual(status, 200)
+        self.assertEqual(save("jeju", {"p3": {"label": "제주 사람"}})[0], 200)
+        self.assertEqual(self.call("GET", "/data.php?meta=1", OSAKA, OSAKA_CODE)[1]["profiles"], crew)
+        self.assertEqual(self.call("GET", "/data.php?meta=1", JEJU, JEJU_CODE)[1]["profiles"], {"p3": {"label": "제주 사람"}})
+        _, state = self.call("GET", "/admin.php", OSAKA, admin=ADMIN)
+        self.assertEqual({s["id"]: s["profiles"] for s in state["sessions"]}, {"osaka": crew, "jeju": {"p3": {"label": "제주 사람"}}})
+
+        self.assertEqual(self.call("GET", "/chat.php?profile=p8", OSAKA, OSAKA_CODE)[0], 200)
+        self.assertEqual(self.call("GET", "/chat.php?profile=p9", OSAKA, OSAKA_CODE)[0], 400)
+
     def test_admin_sees_the_map_but_never_the_codes(self):
         status, body = self.call("GET", "/admin.php", JEJU, admin=ADMIN)
         self.assertEqual((status, body["active"]), (200, "jeju"))
@@ -809,7 +825,7 @@ class Import(unittest.TestCase):
         (self.src / "daily/workspace-20260901.json").write_text(wrap(data))
         (self.src / "daily/workspace-20260801.json").write_text(wrap({**data, "trips": {"j": data["trips"]["j"]}}))
         (self.src / "session.json").write_text(json.dumps({"label": "오사카와 제주 비밀"}))
-        (self.src / "profiles.json").write_text(json.dumps({"song": {"label": "하나"}}))
+        (self.src / "profiles.json").write_text(json.dumps({"song": {"label": "하나"}, "p3": {"label": "세찬", "left": True}, "p9": {"label": "?"}}))
         for name in ("photo-osaka", "photo-jeju1", "photo-memo1", "photo-paper", "photo-stick"):
             (self.src / f"photos/{name}.jpg").write_bytes(JPEG)
 
@@ -837,6 +853,7 @@ class Import(unittest.TestCase):
         self.assertEqual([list(got[k]) for k in ("trips", "columns", "cards", "memos", "drawPages")], [["o"], ["co"], ["ko"], ["mo"], ["po"]])
         self.assertEqual(got["seenBy"], {"song": 1, "memo:o:song": 2, "card:ko:song": 4})
         self.assertEqual(len(got["tombstones"]), 1)
+        self.assertEqual(json.loads((home / "profiles.json").read_text()), {"song": {"label": "하나"}, "p3": {"label": "세찬", "left": True}})
         # 어느 파일에도 다른 여행의 글자가 하나도 없어야 한다.
         for path in home.rglob("*.json"):
             self.assertNotIn("제주", path.read_text(), path)

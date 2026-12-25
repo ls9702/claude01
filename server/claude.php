@@ -136,7 +136,7 @@ function tb_ai_slot(string $dataDir)
     tb_stop(429, 'rate_limited', '지금 다른 답을 여럿 쓰고 있어요. 잠시 뒤에 다시 물어봐 주세요.');
 }
 
-/** 웹 검색 도구. 두 사람 모두 한국에서 준비하므로 그 자리를 알려 준다. */
+/** 웹 검색 도구. 일행이 한국에서 준비하므로 그 자리를 알려 준다. */
 function tb_ai_search_tool(): array
 {
     return [
@@ -325,7 +325,7 @@ function tb_ai_event(object $event, MessageAccumulator $whole, array &$answer, b
 }
 
 /**
- * API의 실패를 두 사람이 할 수 있는 일로 옮긴다. 자세한 것은 서버 로그에 남긴다
+ * API의 실패를 사람이 할 수 있는 일로 옮긴다. 자세한 것은 서버 로그에 남긴다
  * (질문의 내용은 남기지 않는다).
  */
 function tb_ai_explain(Exception $error): string

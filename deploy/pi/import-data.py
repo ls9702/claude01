@@ -31,6 +31,7 @@ DAILY = re.compile(r"workspace-\d{8}\.json\Z")
 BACKUP = re.compile(r"data\.backup\.\d\.json\Z")
 MAX_JSON = 10 * 1024 * 1024 + 64 * 1024  # data.php의 상한 + 봉투
 MAX_PHOTO = 600 * 1024  # image.php의 상한
+PEOPLE = ("song", "hoyabom", "p3", "p4", "p5", "p6", "p7", "p8")  # site.php의 TB_PROFILE_IDS
 # 여행에 딸린 것들 — 저마다 `tripId`를 든다 (src/types/models.ts의 Workspace)
 OWNED = ("sheets", "columns", "cards", "days", "entries", "memos", "drawPages")
 
@@ -83,10 +84,12 @@ def session_meta(path):
 def profiles(path):
     raw = read_json(path)
     out = {}
-    for who in ("song", "hoyabom"):
+    for who in PEOPLE:
         row = raw.get(who)
         if isinstance(row, dict):
             kept = {k: row[k][:60] for k in ("label", "avatar") if isinstance(row.get(k), str)}
+            if row.get("left") is True:
+                kept["left"] = True
             if kept:
                 out[who] = kept
     return out
