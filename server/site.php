@@ -341,6 +341,52 @@ function tb_write_atomic(string $target, string $contents): bool
     return $ok;
 }
 
+/** 관리자가 정한 보관 폴더 이름 (M46). 없거나 모양이 틀리면 `''`. */
+function tb_archive_folder(string $scopeDir): string
+{
+    $settings = json_decode((string) @file_get_contents($scopeDir . '/archive-settings.json'), true);
+    $folder   = is_array($settings) ? ($settings['folder'] ?? '') : '';
+    return is_string($folder) && preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/D', $folder) === 1 ? $folder : '';
+}
+
+/**
+ * NAS가 「다 받았다」고 적어 둔 이름들 (M64) — `docs/archive-contract.md`.
+ *
+ * 서버에서 지워진 원본의 이름도 계속 들어 있다. 쓰는 쪽은 NAS와 짝이 되는 작업이고
+ * 앱은 읽기만 한다. 파일이 없으면 아직 연동 전이라는 뜻이라 `checkedAt`이 `null`이다.
+ */
+function tb_archive_nas(string $tripDir): array
+{
+    $parsed = json_decode((string) @file_get_contents($tripDir . '/_nas.json'), true);
+    if (!is_array($parsed) || !is_int($parsed['checkedAt'] ?? null) || !is_array($parsed['files'] ?? null)) {
+        return ['checkedAt' => null, 'files' => []];
+    }
+    return [
+        'checkedAt' => $parsed['checkedAt'],
+        'files'     => array_values(array_unique(array_filter($parsed['files'], 'is_string'))),
+    ];
+}
+
+/** 여행 폴더 하나의 원본 — 서버에 있는 것, 그중 NAS가 아직 안 받은 것, 받은 것. */
+function tb_archive_tally(string $tripDir): array
+{
+    $nas  = tb_archive_nas($tripDir);
+    $here = [];
+    // `*`는 `.`으로 시작하는(쓰는 중인) 이름을 고르지 않는다. `_`는 앱과 NAS의 쪽지다.
+    foreach (glob($tripDir . '/[!_]*') ?: [] as $path) {
+        if (is_file($path)) {
+            $here[basename($path)] = (int) filesize($path);
+        }
+    }
+    return [
+        'count'     => count($here),
+        'bytes'     => array_sum($here),
+        'waiting'   => count(array_diff(array_keys($here), $nas['files'])),
+        'moved'     => count($nas['files']),
+        'checkedAt' => $nas['checkedAt'],
+    ];
+}
+
 /**
  * 받은 본문이 보낸 쪽이 말한 길이와 다른가. 지하철에서 끊긴 업로드는 앞부분만
  * 도착하는데, 그것을 저장하면 반쪽 사진이 멀쩡한 사진 자리를 차지한다.

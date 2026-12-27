@@ -281,7 +281,7 @@ describe('routeLeg', () => {
   });
 
   it('대중교통으로 한 번 묻고, 그 요청은 우리가 만든 그대로다', async () => {
-    const { calls } = installFake(() => answerWith(DOC_POLYLINE, 1380));
+    const { calls } = installFake(() => answerWith(DOC_POLYLINE, 1380, 3200));
     const result = await routeLeg('key-1', from, to);
 
     expect(result!.mode).toBe('TRANSIT');
@@ -328,6 +328,29 @@ describe('routeLeg', () => {
     const result = await routeLeg('key-1', from, to);
     expect(result!.mode).toBe('WALK');
     expect(calls.map((call) => call.mode)).toEqual(['TRANSIT', 'WALK']);
+  });
+
+  it('대중교통이라며 전부 걸으라는 답은 걷는 길로 친다 — 오사카역에서 난바까지 57분', async () => {
+    const walked = (meters: number, seconds: number) => ({
+      routes: [
+        { polyline: { encodedPolyline: DOC_POLYLINE }, duration: `${seconds}s`, distanceMeters: meters },
+      ],
+    });
+    // 직선 4km — 걸을 거리가 아니니 점선으로 남는다.
+    const osaka = { lat: 34.7025, lng: 135.4959 };
+    const namba = { lat: 34.6659, lng: 135.5013 };
+    const { calls } = installFake(() => walked(4_300, 3_420));
+    expect(await routeLeg('key-1', osaka, namba)).toBeNull();
+
+    // 가까우면 그 답을 그대로 쓰되 도보라고 말한다. 한 번 더 묻지 않는다.
+    const near = await routeLeg('key-1', from, to);
+    expect(near!.mode).toBe('WALK');
+    expect(calls.map((call) => call.mode)).toEqual(['TRANSIT', 'TRANSIT']);
+
+    // 갈아타는 전철은 느려도 전철이다.
+    resetRouteCacheForTests();
+    installFake(() => walked(4_300, 1_680));
+    expect((await routeLeg('key-1', osaka, namba))!.mode).toBe('TRANSIT');
   });
 
   it('가짜가 던져도 조용히 null', async () => {

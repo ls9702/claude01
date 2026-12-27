@@ -52,11 +52,18 @@ export interface AdminArchiveSettings {
   base: string;
   ready: boolean;
   baseExists: boolean;
+  /** 지금 서버에 있는 원본. 옮겨진 뒤 지워진 것은 세지 않는다 (M64). */
   bytes: number;
   count: number;
+  /** 서버에 있고 NAS가 아직 받지 않은 장수. */
+  waiting: number;
+  /** NAS가 받은 장수 — 서버에서 지워진 것도 센다. */
+  moved: number;
+  /** NAS 작업이 마지막으로 다녀간 때(ms). 한 번도 없었으면 `null`. */
+  checkedAt: number | null;
 }
 
-/** The NAS's own numbers (M47 용량 대시보드). */
+/** 서버의 저장 공간 (M47 용량 대시보드). */
 export interface AdminUsage {
   diskFree: number;
   diskTotal: number;
@@ -267,6 +274,9 @@ export function parseAdminState(body: unknown): AdminState {
       baseExists: archiveRaw.baseExists === true,
       bytes: num(archiveRaw.bytes),
       count: num(archiveRaw.count),
+      waiting: num(archiveRaw.waiting),
+      moved: num(archiveRaw.moved),
+      checkedAt: num(archiveRaw.checkedAt) > 0 ? num(archiveRaw.checkedAt) * 1000 : null,
     },
     usage: usageRaw
       ? { diskFree: num(usageRaw.diskFree), diskTotal: num(usageRaw.diskTotal), at: num(usageRaw.at) }

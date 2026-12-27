@@ -1,36 +1,40 @@
-import { useRef, useState, type ChangeEvent } from 'react';
-import { uploadArchiveFile, ArchiveError } from '../../archive/archiveApi';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
+  ArchiveError,
+  fetchArchiveStatus,
+  uploadArchiveFile,
+  type ArchiveStatus,
+} from '../../archive/archiveApi';
+import {
+  describeArchive,
   isArchivableName,
   safeArchiveName,
   summarizeArchive,
   type ArchiveResult,
 } from '../../archive/archiveFiles';
+import { useUiStore } from '../../stores/uiStore';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
+import type { Id } from '../../types/models';
 import { isConfigured } from '../../sync/settings';
+import { formatStamp } from '../../utils/time';
 import Icon from './Icon';
+import Select from './Select';
 import Sheet from './Sheet';
-import { PAGE_ICON_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from './formStyles';
+import { LABEL_CLASS, PAGE_ICON_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from './formStyles';
 
 /**
- * 📤 사진 보관 (M46) — the originals go to the NAS, untouched.
+ * 📤 사진 보관 (M46 · M64) — 원본을 그대로 올려 두는 곳.
  *
- * Deliberately not part of the plan. Nothing in the workspace points at these
- * files, no sync reads them back, and deleting one changes nothing in the app.
- * It is a trip-long "put this somewhere safe" button that happens to live in
- * the trip planner, because that is the app already open on the phone at the
- * moment the photo is worth keeping.
+ * 계획의 일부가 아니다. 워크스페이스는 이 파일들을 가리키지 않고, 앱은 다시 읽지
+ * 않는다. 사진을 남겨 두고 싶은 순간에 폰에 이미 열려 있는 앱이라 여기에 있다.
  *
- * The uploads are **sequential**, for the same reason `photoSync` uploads card
- * photos one at a time: these are tens of megabytes each going up a home
- * uplink, and a dozen in parallel is how the workspace push behind them starves.
- * The progress line is therefore honest about which one is in the air.
+ * 원본은 여행마다 다른 폴더로 가고, 그 폴더를 NAS가 가져간다. 그래서 여행이 여럿이면
+ * 어느 여행의 사진인지 먼저 보여 준다.
  *
- * A file that is not a photo is skipped rather than refused — picking twenty
- * things out of a camera roll and having the whole batch rejected because one
- * of them was a screen recording is not a useful answer.
+ * 한 장씩 차례로 올린다 — 수십 MB짜리를 한꺼번에 보내면 뒤의 여행 저장이 굶는다.
+ * 사진이 아닌 파일은 거절하지 않고 건너뛴다: 스무 장 중 하나가 화면 녹화라고 스무
+ * 장을 다 돌려보내면 쓸모가 없다.
  */
-
-/** The sheet: pick, watch, read the result. */
 function PhotoArchiveSheet({ onClose }: { onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -38,34 +42,57 @@ function PhotoArchiveSheet({ onClose }: { onClose: () => void }) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [results, setResults] = useState<ArchiveResult[]>([]);
 
+  const allTrips = useWorkspaceStore((s) => s.workspace.trips);
+  const trips = useMemo(
+    () => Object.values(allTrips).sort((a, b) => b.createdAt - a.createdAt),
+    [allTrips],
+  );
+  const [picked, setPicked] = useState<Id | null>(() => useUiStore.getState().activeTripId ?? null);
+  const trip = trips.find((item) => item.id === picked) ?? trips[0];
+  const tripId = trip?.id;
+
+  const [status, setStatus] = useState<ArchiveStatus | null>(null);
+  useEffect(() => {
+    if (!tripId || busy) return;
+    let live = true;
+    setStatus(null);
+    // 상태를 못 받아도 올리는 데는 지장이 없다 — 그때는 줄 하나가 비어 있을 뿐이다.
+    fetchArchiveStatus(tripId).then(
+      (next) => live && setStatus(next),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [tripId, busy]);
+
   const handlePick = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
     const files = [...(event.target.files ?? [])];
     // Cleared immediately so picking the same photos twice fires `change` again.
     event.target.value = '';
-    if (files.length === 0) return;
+    if (files.length === 0 || !trip) return;
 
     setBusy(true);
     setResults([]);
     setProgress({ done: 0, total: files.length });
 
     const collected: ArchiveResult[] = [];
+    /** 남은 사진도 똑같이 거절될 이유 — 그 뒤로는 보내지 않는다. */
+    let stopped: string | null = null;
     for (const file of files) {
+      const name = safeArchiveName(file.name) ?? file.name;
       if (!isArchivableName(file.name)) {
         collected.push({ name: file.name, outcome: 'skipped', detail: '사진 파일이 아니에요' });
+      } else if (stopped !== null) {
+        collected.push({ name, outcome: 'failed', detail: '보내지 않았어요' });
       } else {
-        // The name the row shows is the name the NAS will use — a 사진.jpg that
-        // arrives as `_.jpg` should say so here, not be discovered in File
-        // Station a week later.
-        const name = safeArchiveName(file.name) ?? file.name;
         try {
-          const result = await uploadArchiveFile(file);
-          collected.push({ name, outcome: 'ok', detail: result.path });
+          const { already } = await uploadArchiveFile(file, trip);
+          collected.push({ name, outcome: 'ok', detail: already ? '이미 보관돼 있어요' : '보관됨' });
         } catch (err) {
-          collected.push({
-            name,
-            outcome: 'failed',
-            detail: err instanceof ArchiveError ? err.message : '보관에 실패했어요',
-          });
+          const detail = err instanceof ArchiveError ? err.message : '보관에 실패했어요';
+          if (err instanceof ArchiveError && err.stopsBatch) stopped = detail;
+          collected.push({ name, outcome: 'failed', detail });
         }
       }
       // Rebuilt on every file rather than at the end: a twenty-photo batch is a
@@ -88,7 +115,7 @@ function PhotoArchiveSheet({ onClose }: { onClose: () => void }) {
           type="button"
           data-testid="photo-archive-pick"
           onClick={() => input.current?.click()}
-          disabled={busy}
+          disabled={busy || !trip}
           className={`${PRIMARY_BUTTON_CLASS} w-full`}
         >
           <Icon name="camera" size={16} />
@@ -98,9 +125,51 @@ function PhotoArchiveSheet({ onClose }: { onClose: () => void }) {
     >
       <div className="space-y-4">
         <p className="text-label font-normal text-ink-muted">
-          고른 사진을 원본 그대로 서버에 보관해요. 계획이나 카드에는 나타나지 않고, 여행이 끝난
-          뒤에도 서버 폴더에 그대로 남아요.
+          고른 사진을 원본 그대로 서버에 보관해요. 계획이나 카드에는 나타나지 않아요.
         </p>
+
+        {trip ? (
+          <div>
+            <label htmlFor="photo-archive-trip" className={LABEL_CLASS}>
+              어느 여행의 사진인가요?
+            </label>
+            <Select
+              id="photo-archive-trip"
+              data-testid="photo-archive-trip"
+              value={trip.id}
+              disabled={busy}
+              onChange={(event) => {
+                setPicked(event.target.value);
+                setResults([]);
+                setProgress(null);
+              }}
+              className="mt-1"
+            >
+              {trips.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </Select>
+            {status ? (
+              <p
+                data-testid="photo-archive-status"
+                data-waiting={status.waiting}
+                data-moved={status.moved}
+                className="mt-2 text-micro font-normal text-ink-muted"
+              >
+                {status.writable ? describeArchive(status) : status.detail}
+                {status.writable && status.checkedAt !== null
+                  ? ` (${formatStamp(status.checkedAt)} 확인)`
+                  : null}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <p data-testid="photo-archive-no-trip" className="text-label font-normal text-ink-muted">
+            여행을 먼저 만들면 그 여행의 폴더에 보관할 수 있어요.
+          </p>
+        )}
 
         <input
           ref={input}
@@ -138,7 +207,7 @@ function PhotoArchiveSheet({ onClose }: { onClose: () => void }) {
                   className={`shrink-0 ${result.outcome === 'ok' ? 'text-ok' : 'text-ink-faint'}`}
                 />
                 <span className="min-w-0 flex-1 truncate text-ink">{result.name}</span>
-                <span className="shrink-0 text-ink-faint">{result.detail}</span>
+                <span className="max-w-[65%] text-right text-ink-faint">{result.detail}</span>
               </li>
             ))}
           </ul>

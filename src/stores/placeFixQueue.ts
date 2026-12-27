@@ -49,12 +49,35 @@ export const usePlaceFixQueue = create<PlaceFixQueueState>()((set, get) => ({
   clear: () => set({ pending: null }),
 }));
 
+const ASKED_KEY = 'trip-board-place-fix-asked';
+const ASKED_MAX = 300;
+
+/**
+ * 이 기기에서 이 카드를 처음 묻는가 — 묻는 것으로 치고 적어 둔다.
+ *
+ * 구글이 기본 지도라 거의 모든 배치가 여기를 지난다. 「그대로 두기」를 누른 카드를
+ * 옮길 때마다 다시 물으면 잔소리가 되고, 물을 때마다 유료 검색이 나간다. 이름을
+ * 고치면 다른 곳일 수 있으니 다시 묻는다.
+ */
+function firstAsk(cardId: Id, title: string): boolean {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '[]');
+    const asked = Array.isArray(raw) ? raw : [];
+    const key = `${cardId}|${title.trim()}`;
+    if (asked.includes(key)) return false;
+    localStorage.setItem(ASKED_KEY, JSON.stringify([...asked, key].slice(-ASKED_MAX)));
+  } catch {
+    /* 적을 수 없는 기기는 전처럼 매번 묻는다 */
+  }
+  return true;
+}
+
 /**
  * 배치 경로가 부르는 한 줄 — 이 배치가 물어볼 만한 배치인지까지 여기서 정한다.
  *
- * 조건은 둘뿐이다: 이 기기에 구글 키가 있고, 놓인 일자가 **구글 시트**의 일자일
- * 것. 둘 중 하나라도 아니면 아무 일도 일어나지 않는다 — OSM 시트를 쓰는 사람은
- * 이 기능이 있는 줄도 모르는 편이 맞다.
+ * 이 기기에 구글 키가 있고, 놓인 일자가 **구글 시트**(기본)의 일자이고, 이 카드를
+ * 아직 묻지 않았을 것. 하나라도 아니면 아무 일도 일어나지 않는다 — OSM을 고른
+ * 시트를 쓰는 사람은 이 기능이 있는 줄도 모르는 편이 맞다.
  *
  * 배치 자체는 이 함수보다 **먼저** 끝나 있어야 한다. 이 부탁은 배치의 조건이
  * 아니라 배치의 뒷이야기다.
@@ -62,5 +85,6 @@ export const usePlaceFixQueue = create<PlaceFixQueueState>()((set, get) => ({
 export function requestPlaceFix(workspace: Workspace, cardId: Id, dayId: Id): void {
   if (!hasGoogleMapsKey()) return;
   if (!isGoogleSheetDay(workspace, dayId)) return;
+  if (!firstAsk(cardId, workspace.cards[cardId]?.title ?? '')) return;
   usePlaceFixQueue.getState().push(cardId);
 }

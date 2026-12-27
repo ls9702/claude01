@@ -996,32 +996,36 @@ describe('duplicateSheet', () => {
 
   /* --- M41 — 사본의 지도 엔진 ---------------------------------------- */
 
-  it('인자를 안 주면 원본의 지도 엔진을 그대로 따라간다', () => {
+  it('인자를 안 주면 원본에 적힌 값을 그대로 이어받는다 — 없으면 없는 채로', () => {
     const tripId = store().addTrip('여행');
-    const osmId = store().addSheet(tripId, 'OSM 시트')!;
-    const googleId = store().addSheet(tripId, '구글 시트')!;
+    const plainId = store().addSheet(tripId, '기본 시트')!;
+    const googleId = store().addSheet(tripId, '옛 구글 시트')!;
     store().updateSheet(googleId, { mapEngine: 'google' });
+    const osmId = store().addSheet(tripId, 'OSM 시트')!;
+    store().updateSheet(osmId, { mapEngine: 'osm' });
 
-    // OSM 시트의 사본에는 필드가 아예 없다 — M41 이전 시트와 같은 모양.
-    const osmCopyId = store().duplicateSheet(osmId)!;
-    expect('mapEngine' in ws().sheets[osmCopyId]).toBe(false);
-
-    const googleCopyId = store().duplicateSheet(googleId)!;
-    expect(ws().sheets[googleCopyId].mapEngine).toBe('google');
+    // 기본(구글)인 시트의 사본에는 필드가 아예 없다 — `undefined`도 심지 않는다.
+    const copyOf = (sheetId: string) => {
+      const copyId = store().duplicateSheet(sheetId)!;
+      return ws().sheets[copyId];
+    };
+    expect('mapEngine' in copyOf(plainId)).toBe(false);
+    expect(copyOf(googleId).mapEngine).toBe('google');
+    expect(copyOf(osmId).mapEngine).toBe('osm');
   });
 
   it('사본의 지도를 골라서 바꿀 수 있고, 원본은 그대로다', () => {
     const tripId = store().addTrip('여행');
-    const osmId = store().addSheet(tripId, 'OSM 시트')!;
-    store().updateSheet(osmId, { name: 'OSM 시트' });
+    const sheetId = store().addSheet(tripId, '일정')!;
 
-    const googleCopyId = store().duplicateSheet(osmId, 'google')!;
-    expect(ws().sheets[googleCopyId].mapEngine).toBe('google');
-    expect('mapEngine' in ws().sheets[osmId]).toBe(false);
+    const osmCopyId = store().duplicateSheet(sheetId, 'osm')!;
+    expect(ws().sheets[osmCopyId].mapEngine).toBe('osm');
+    expect('mapEngine' in ws().sheets[sheetId]).toBe(false);
 
-    const backToOsmId = store().duplicateSheet(googleCopyId, 'osm')!;
-    expect('mapEngine' in ws().sheets[backToOsmId]).toBe(false);
-    expect(ws().sheets[googleCopyId].mapEngine).toBe('google');
+    // 구글은 기본이라 적지 않는다 — OSM 표시가 사라지는 것이 곧 구글이다.
+    const googleCopyId = store().duplicateSheet(osmCopyId, 'google')!;
+    expect('mapEngine' in ws().sheets[googleCopyId]).toBe(false);
+    expect(ws().sheets[osmCopyId].mapEngine).toBe('osm');
   });
 });
 

@@ -25,6 +25,19 @@ test('앱이 뜨고 탭 6개가 보인다', async ({ page }) => {
   await expect(page.getByTestId('view-trips')).toBeVisible();
 });
 
+test('로고를 누르면 첫 화면으로 간다', async ({ page }) => {
+  await page.goto('/#/memo');
+  const logo = page.getByTestId('home-logo');
+  await expect(logo).toContainText('Trip Board');
+  // 그림이 정말 떴는가 — 경로가 틀리면 깨진 네모가 남는다.
+  await expect
+    .poll(() => logo.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  await logo.click();
+  await expect(page).toHaveURL(/#\/trips$/);
+  await expect(page.getByTestId('view-trips')).toBeVisible();
+});
+
 test('보드 탭을 누르면 해시와 화면이 바뀐다', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('tab-bar')).toBeVisible();

@@ -13,7 +13,8 @@
  *
  * 이 호출은 **한 번마다 돈이다**(무료 한도 안이긴 하다). 그래서 규칙이 셋이다:
  *
- * 1. 구글 시트 + 일자별 **한 날**을 고른 순간에만 — 전체·OSM·전체 아이템은 절대.
+ * 1. 구글 지도에서 경로의 **한 날**을 고른 순간에만 — 지도를 열거나 「전체」를
+ *    고르는 것으로는 절대 나가지 않는다.
  * 2. 한 날 = 다리 N-1개, **순차**로. 화면 하나가 구글에 열 개씩 동시에 묻지 않는다.
  * 3. (출발, 도착, 이동수단)마다 **이 세션 동안 기억한다** — 같은 날을 다시 골라도,
  *    리렌더가 백 번 돌아도 두 번 묻지 않는다.
@@ -317,6 +318,24 @@ async function callComputeRoutes(
 export const WALK_FALLBACK_MAX_KM = 3;
 
 /**
+ * 이보다 느린 「대중교통」은 걷는 길이다, km/h. 구글의 도보는 4~5, 갈아타며 기다리는
+ * 시내 전철도 8은 넘는다.
+ */
+const WALKING_PACE_KMH = 6;
+
+/**
+ * 대중교통으로 물었는데 전 구간을 걸으라는 답인가. 구글이 전철을 모르는 일본에서는
+ * 빈 답 대신 이런 답도 온다 — 오사카역에서 난바까지 「57분」.
+ *
+ * 구간별 이동수단을 물으면 바로 알 수 있지만, 필드가 늘면 요금 등급이 오를 수 있다.
+ * 이미 받은 거리와 시간으로 가른다.
+ */
+function isWalkInDisguise(route: RouteLegResult): boolean {
+  if (route.durationSec <= 0 || route.distanceMeters <= 0) return false;
+  return route.distanceMeters / 1000 / (route.durationSec / 3600) < WALKING_PACE_KMH;
+}
+
+/**
  * 한 다리의 실제 경로 — 대중교통으로, 없으면 **걸을 만한 거리에 한해** 걸어서,
  * 그것도 없으면 `null`(점선 직선).
  *
@@ -338,11 +357,13 @@ export async function routeLeg(
     transit = await callComputeRoutes(apiKey, from, to, 'TRANSIT');
     legCache.set(transitKey, transit);
   }
+  const walkable = haversineKm(from, to) <= WALK_FALLBACK_MAX_KM;
+  if (transit && isWalkInDisguise(transit)) return walkable ? { ...transit, mode: 'WALK' } : null;
   if (transit) return transit;
 
   // 직선으로도 걸을 거리가 아니면 도보를 묻지도 않는다 — 요청 하나 아끼고,
   // 오해를 하나 막는다.
-  if (haversineKm(from, to) > WALK_FALLBACK_MAX_KM) return null;
+  if (!walkable) return null;
 
   const walkKey = routeCacheKey(from, to, 'WALK');
   if (legCache.has(walkKey)) return legCache.get(walkKey) ?? null;

@@ -15,6 +15,8 @@
  * 번들에는 이 파일의 한 글자도 들어가지 않는다.
  */
 
+import type { Page } from '@playwright/test';
+
 /** 가짜가 받아 적는 것들 — 스펙이 읽는 유일한 창구. */
 export interface FakeGoogleState {
   maps: { options: Record<string, unknown> }[];
@@ -30,6 +32,8 @@ export interface FakeGoogleState {
   searches: { textQuery: string; fields: string[]; bias?: { lat: number; lng: number } }[];
   /** `setCenter`로 옮겨 간 자리들 — 「내 위치」가 지도를 데려갔는가 (M42). */
   centers: { lat: number; lng: number }[];
+  /** `setZoom`으로 정한 배율들. */
+  zooms: number[];
   /** 그려진 원 — 「내 위치」의 정확도 (M42). */
   circles: { lat: number; lng: number; radius: number }[];
   /** `searchNearby` 요청들 — 「주변 맛집」이 무엇을 물었나 (M43). */
@@ -76,6 +80,46 @@ export interface FakePlace {
 export type FakePlacesByQuery = Record<string, FakePlace[]>;
 
 /**
+ * 가짜 지도를 **사람이 끌었다** 치고 옮긴다 — 앱이 `center_changed`를 듣는지
+ * 확인하는 길. 마지막에 만들어진 지도를 움직인다.
+ */
+export function dragFakeMap(page: Page, to: { lat: number; lng: number }): Promise<void> {
+  return page.evaluate((point) => {
+    const scope = window as unknown as {
+      __tripBoardFakeMaps: { dragTo: (point: { lat: number; lng: number }) => void }[];
+    };
+    scope.__tripBoardFakeMaps[scope.__tripBoardFakeMaps.length - 1].dragTo(point);
+  }, to);
+}
+
+/**
+ * 가짜를 이음매가 아니라 **진짜 로더의 길**로 들여보낸다: 구글 스크립트 주소가
+ * 이 가짜를 내려 주고 `callback`을 부른다.
+ *
+ * 키 거절은 이 길에서만 흉내 낼 수 있다 — 스크립트는 멀쩡히 내려오고, 지도가 다
+ * 선 뒤에 구글이 창의 `gm_authFailure`를 부른다 ({@link rejectGoogleKey}).
+ */
+export async function serveGoogleScript(page: Page): Promise<void> {
+  await page.route(/maps\.googleapis\.com\/maps\/api\/js/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/javascript',
+      body: `(${installFakeGoogle.toString()})();
+        window.google = { maps: window.__tripBoardFakeGoogle.maps };
+        delete window.__tripBoardFakeGoogle;
+        window.__tripBoardGmapsReady();`,
+    }),
+  );
+}
+
+/** 구글이 키를 거절한다. */
+export function rejectGoogleKey(page: Page): Promise<void> {
+  return page.evaluate(() =>
+    (window as unknown as { gm_authFailure: () => void }).gm_authFailure(),
+  );
+}
+
+/**
  * `page.addInitScript(installFakeGoogle)`로 심는다.
  *
  * **이 함수 안은 페이지 안에서 돈다** — 바깥 스코프를 하나도 참조하지 않는다.
@@ -91,9 +135,14 @@ export function installFakeGoogle(): void {
     fits: [] as unknown[],
     searches: [] as unknown[],
     centers: [] as unknown[],
+    zooms: [] as unknown[],
     circles: [] as unknown[],
     nearby: [] as unknown[],
   };
+
+  /** 살아 있는 지도들 — `state`와 따로 두는 이유는 이것이 직렬화되지 않아서다. */
+  const live: unknown[] = [];
+  scope.__tripBoardFakeMaps = live;
 
   /** 스펙이 미리 심어 두는 검색 결과. 없으면 「못 찾음」. */
   if (!scope.__tripBoardFakeGooglePlaces) scope.__tripBoardFakeGooglePlaces = [];
@@ -128,6 +177,7 @@ export function installFakeGoogle(): void {
     options: Record<string, unknown>;
     /** 지금 화면 한가운데 — 진짜 지도처럼 `fitBounds`·`setCenter`를 따라 움직인다. */
     center: { lat: number; lng: number };
+    listeners: { name: string; handler: () => void }[] = [];
     constructor(element: HTMLElement, options: Record<string, unknown> = {}) {
       this.element = element;
       this.options = options;
@@ -137,6 +187,19 @@ export function installFakeGoogle(): void {
       };
       element.setAttribute('data-fake-google-map', 'true');
       state.maps.push({ options });
+      live.push(this);
+    }
+    addListener(name: string, handler: () => void) {
+      const entry = { name, handler };
+      this.listeners.push(entry);
+      return { remove: () => void this.listeners.splice(this.listeners.indexOf(entry), 1) };
+    }
+    /** 진짜처럼 좌표가 바뀔 때마다 `center_changed`가 난다. */
+    dragTo(point: { lat: number; lng: number }) {
+      this.center = { lat: point.lat, lng: point.lng };
+      for (const entry of this.listeners.slice()) {
+        if (entry.name === 'center_changed') entry.handler();
+      }
     }
     fitBounds(bounds: FakeBounds) {
       state.fits.push({ points: bounds.points.slice() });
@@ -162,7 +225,9 @@ export function installFakeGoogle(): void {
       const center = this.center;
       return { lat: () => center.lat, lng: () => center.lng };
     }
-    setZoom() {}
+    setZoom(zoom: number) {
+      state.zooms.push(zoom);
+    }
   }
 
   class FakeMarker {

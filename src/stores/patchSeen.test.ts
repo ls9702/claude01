@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { version } from '../../package.json';
 import { LATEST_PATCH_ID, PATCH_NOTES } from '../patchNotes';
 import {
   PATCH_SEEN_KEY,
@@ -104,14 +105,22 @@ describe('PATCH_NOTES', () => {
     expect(LATEST_PATCH_ID).toBe(PATCH_NOTES[0].id);
   });
 
-  it('id는 겹치지 않고 v+숫자로 내림차순이다', () => {
+  it('id는 겹치지 않고 내림차순이다 — 1.0부터는 버전, 그 앞은 베타의 v+숫자', () => {
     const ids = PATCH_NOTES.map((note) => note.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.every((id) => /^v\d+$/.test(id))).toBe(true);
+    expect(ids.every((id) => /^(v\d+|\d+\.\d+)$/.test(id))).toBe(true);
 
-    const numbers = ids.map((id) => Number(id.slice(1)));
-    const descending = [...numbers].sort((a, b) => b - a);
-    expect(numbers).toEqual(descending);
+    const rank = (id: string): number => {
+      if (id.startsWith('v')) return Number(id.slice(1));
+      const [major, minor] = id.split('.').map(Number);
+      return major * 1e6 + minor * 1e3;
+    };
+    const ranks = ids.map(rank);
+    expect(ranks).toEqual([...ranks].sort((a, b) => b - a));
+  });
+
+  it('맨 앞의 id가 package.json의 버전이다', () => {
+    expect(version).toBe(`${LATEST_PATCH_ID}.0`);
   });
 
   it('최신이 맨 앞 — 날짜도 내림차순이다', () => {

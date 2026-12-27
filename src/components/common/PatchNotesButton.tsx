@@ -20,7 +20,13 @@ function PatchNotesSheet({ onClose }: { onClose: () => void }) {
         {PATCH_NOTES.map((note) => (
           <section key={note.id} data-testid="patchnotes-release" data-note-id={note.id}>
             <div className="flex items-baseline justify-between gap-3">
-              <h3 className="min-w-0 text-label font-semibold text-ink">{note.title}</h3>
+              <h3 className="min-w-0 text-label font-semibold text-ink">
+                {/* 베타 때의 `v31`은 zip 번호와도 달랐던 안쪽 번호라 보여 주지 않는다. */}
+                {note.id.startsWith('v') ? null : (
+                  <span className="mr-2 tabular-nums text-ink-muted">{note.id}</span>
+                )}
+                {note.title}
+              </h3>
               <span className="shrink-0 text-micro tabular-nums text-ink-faint">
                 {noteDate(note.date)}
               </span>

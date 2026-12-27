@@ -118,13 +118,15 @@ sudo install -m 755 deploy/pi/backup.sh /usr/local/sbin/trip-board-backup
 echo '17 4 * * * root /usr/local/sbin/trip-board-backup' | sudo tee /etc/cron.d/trip-board
 ```
 
-`/srv/trip-board/backups`에 최근 7일치가 남는다. 파이는 이것을 어디로도 보내지 않는다. PC가 Tailscale로 **가져간다**. 그래야 파이가 뚫려도 백업까지 닿지 못한다.
+`/srv/trip-board/backups`에 최근 7일치가 남는다. 파이는 이것을 어디로도 보내지 않는다. NAS나 PC가 **가져간다**. 그래야 파이가 뚫려도 백업까지 닿지 못한다.
 
 ```bash
-# PC에서. 사진 원본(archive)은 크고 바뀌지 않아 따로 가져온다.
+# 가져가는 쪽(NAS나 PC)에서.
 rsync -av --rsync-path='sudo rsync' pi:/srv/trip-board/backups/ ./trip-board/backups/
-rsync -av --rsync-path='sudo rsync' pi:/srv/trip-board/archive/ ./trip-board/archive/
+rsync -av --exclude='.*' --rsync-path='sudo rsync' pi:/srv/trip-board/archive/ ./trip-board/archive/
 ```
+
+사진 원본(`archive/`)은 파이에 잠시만 둔다. NAS가 똑같이 받은 것이 확인되면 3일 뒤 파이에서 지운다. 그러니 원본을 가져갈 때 `--delete`를 붙이면 NAS의 사본까지 지워진다. 폴더 모양, 쓰는 중인 파일, 「NAS로 옮겨짐」을 앱에 알리는 파일은 `archive-contract.md`에 있다.
 
 되돌리기는 tar로 직접 풀지 말고 이 도구로 한다. 지금 데이터는 지우지 않고 옆으로 옮겨 두고, 폰들이 되돌린 것을 새 버전으로 알아보게 번호를 올린다.
 
@@ -149,7 +151,8 @@ sudo docker compose -f deploy/pi/compose.yaml up -d
 | `등록되지 않은 주소예요` | `SITES`의 이름과 실제 주소가 같은지 |
 | `코드를 너무 많이 틀렸어요` | 15분 뒤 저절로 풀린다. 급하면 `data/.auth-failures.json`을 지운다 |
 | 코드가 맞는데 저장이 안 됨 | `ls -ln /srv/trip-board`에서 `data`의 소유자가 33인지 |
-| 지도가 회색 | 구글 지도 키의 웹사이트 제한에 새 도메인이 있는지 |
+| 지도가 구글이 아님 | `bootstrap-config.json`에 `googleMapsKey`가 있는지. 키의 웹사이트 제한에 이 도메인이 있는지. 키가 없거나 거절되면 앱은 예전 지도로 연다 |
+| 「사진 보관」에 자리가 없다고 나옴 | `df -h /srv/trip-board`. 1GB는 여행 데이터 몫으로 비워 둔다. NAS가 원본을 가져가고 있는지 |
 | AI 버튼이 없음 | `config.php`의 AI 키, `bootstrap-config.json`의 `aiEnabled` |
 | 502 또는 1033 | `docker compose … ps`로 컨테이너, `systemctl status cloudflared`로 터널 |
 | 그 밖에 | `sudo docker compose -f deploy/pi/compose.yaml logs --tail 50` |

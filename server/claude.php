@@ -136,15 +136,21 @@ function tb_ai_slot(string $dataDir)
     tb_stop(429, 'rate_limited', '지금 다른 답을 여럿 쓰고 있어요. 잠시 뒤에 다시 물어봐 주세요.');
 }
 
-/** 웹 검색 도구. 일행이 한국에서 준비하므로 그 자리를 알려 준다. */
+/**
+ * 웹 검색 도구. 일행이 한국에서 준비하므로 그 자리를 알려 준다.
+ *
+ * `direct`: 모델이 결과를 직접 읽게 한다. 기본값은 코드로 걸러 읽는 것이라 토큰은
+ * 덜 들지만, 실제 서버에서 출처(`citations`)가 비어 왔다. 이 앱은 출처를 화면에
+ * 따로 보여 주므로 그쪽이 먼저다.
+ */
 function tb_ai_search_tool(): array
 {
     return [
-        'type'              => 'web_search_20260318',
-        'name'              => 'web_search',
-        'maxUses'           => AI_MAX_SEARCHES,
-        'userLocation'      => ['type' => 'approximate', 'country' => 'KR', 'timezone' => 'Asia/Seoul'],
-        'responseInclusion' => 'excluded',
+        'type'           => 'web_search_20260318',
+        'name'           => 'web_search',
+        'maxUses'        => AI_MAX_SEARCHES,
+        'userLocation'   => ['type' => 'approximate', 'country' => 'KR', 'timezone' => 'Asia/Seoul'],
+        'allowedCallers' => ['direct'],
     ];
 }
 

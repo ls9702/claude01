@@ -47,6 +47,11 @@ test('처음 켠 기기에는 점이 붙고, 한 번 열면 다시 붙지 않는
   const newestId = await newest.getAttribute('data-note-id');
   expect(newestId).toBeTruthy();
 
+  // 1.0부터는 이 id가 곧 버전이고, 설정 맨 아래의 버전과 같다. 베타 번호는 보이지 않는다.
+  expect(newestId).toMatch(/^\d+\.\d+$/);
+  await expect(newest.getByRole('heading')).toContainText(newestId ?? '');
+  await expect(sheet.locator('[data-note-id="v31"]').getByRole('heading')).toHaveText('셋 이상도 함께');
+
   // 여는 순간 「봤음」이 적히고, 점은 시트를 닫기도 전에 사라진다.
   expect(await seenId(page)).toBe(newestId);
   await expect(page.getByTestId('patchnotes-badge')).toHaveCount(0);
@@ -54,6 +59,10 @@ test('처음 켠 기기에는 점이 붙고, 한 번 열면 다시 붙지 않는
   await page.getByTestId('sheet-close').click();
   await expect(page.getByTestId('patchnotes-sheet')).toHaveCount(0);
   await expect(page.getByTestId('patchnotes-open')).toHaveAttribute('data-unseen', 'false');
+
+  await page.getByTestId('sync-chip').click();
+  await expect(page.getByTestId('app-version')).toHaveText(`Trip Board ${newestId}`);
+  await page.getByTestId('sheet-close').click();
 
   // 새로고침해도 돌아오지 않는다 — 기억은 이 기기의 것이다.
   await page.reload();

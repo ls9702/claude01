@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -19,8 +20,8 @@ import type { AddressInfo } from 'node:net';
  *              DELETE ?id=   → 200 {ok:true}   (idempotent, as in the original)
  *   /admin.php GET           → 200 {ok, active, sessions, archive, notice, …}
  *              POST {action} → 200 the same body       | 401 without X-Admin-Token
- *   /archive.php GET ?check=1 → 200 {ok, writable, folder}
- *              POST ?name=   → 200 {ok, path, bytes}   | 400 {error}
+ *   /archive.php GET ?check=1&trip= → 200 {ok, writable, folder, waiting, moved, checkedAt}
+ *              POST ?name=&trip=&trip_name= → 200 {ok, path, bytes, already} | 400 {error}
  *   any        → 401 without a matching `X-Sync-Token`
  *
  * The AI half answers with **canned bodies**, not with a model: an e2e run must
@@ -170,7 +171,11 @@ export interface MockApi {
   /** How many PUTs have been refused with 409 `session_changed` (M46). */
   sessionRejects: () => number;
   /** Every photo filed through `/archive.php`, newest last (M46). */
-  archived: () => { name: string; bytes: number }[];
+  archived: () => MockArchived[];
+  /** NAS가 다녀갔다 (M64) — 지금까지의 원본을 받고, 서버에서는 지운다. */
+  nasTook: () => void;
+  /** 서버의 남은 공간을 없앤다 — 다음 업로드부터 507. */
+  setArchiveFull: (full: boolean) => void;
   /** How many photos `image.php` is currently holding. */
   photoCount: () => number;
   /** Is this photo id stored? */
@@ -183,6 +188,15 @@ export interface MockApi {
 /** What `ai.php` answers: text always, `json` only when a schema was asked for. */
 function aiAnswer(text: string, schema?: unknown): unknown {
   return { text, ...(schema ? { json: JSON.parse(text) as unknown } : {}), citations: [] };
+}
+
+/** 보관된 원본 한 장. `onServer`가 거짓이면 NAS로 간 뒤 서버에서 지워졌다. */
+interface MockArchived {
+  name: string;
+  bytes: number;
+  trip: string;
+  tripName: string;
+  onServer: boolean;
 }
 
 /** One stored conversation — the shape `chat.php` keeps on disk. */
@@ -353,7 +367,14 @@ export async function startMockApi(
   let sites: { host: string; session: string }[] = [];
   let notice: { text: string; at: number } | null = null;
   let archiveFolder = '';
-  const archivedPhotos: { name: string; bytes: number }[] = [];
+  const archivedPhotos: MockArchived[] = [];
+  let nasCheckedAt: number | null = null;
+  let archiveFull = false;
+  const archiveTally = (rows: MockArchived[]) => ({
+    waiting: rows.filter((item) => item.onServer).length,
+    moved: rows.filter((item) => !item.onServer).length,
+    checkedAt: nasCheckedAt,
+  });
 
   /** The active session — always present; `active` is only ever set to a real id. */
   const current = (): MockSession => sessions.get(active) ?? newSession(active);
@@ -429,8 +450,9 @@ export async function startMockApi(
       base: '/volume1/photo/trip-board',
       ready: archiveFolder !== '',
       baseExists: true,
-      bytes: archivedPhotos.reduce((sum, item) => sum + item.bytes, 0),
-      count: archivedPhotos.length,
+      bytes: archivedPhotos.reduce((sum, item) => sum + (item.onServer ? item.bytes : 0), 0),
+      count: archivedPhotos.filter((item) => item.onServer).length,
+      ...archiveTally(archivedPhotos),
     },
     usage: { diskFree: 512 * 1024 * 1024 * 1024, diskTotal: 2 * 1024 * 1024 * 1024 * 1024, at: Date.now() },
     notice,
@@ -885,12 +907,19 @@ export async function startMockApi(
 
     /* --- archive.php (M46) -------------------------------------------- */
     if (isArchive) {
+      const trip = url.searchParams.get('trip') ?? '';
       if (req.method === 'GET' && url.searchParams.has('check')) {
         send(res, 200, {
           ok: true,
-          writable: archiveFolder !== '',
+          writable: archiveFolder !== '' && !archiveFull,
           folder: archiveFolder,
-          detail: archiveFolder === '' ? '보관 폴더가 정해지지 않았어요.' : '',
+          detail:
+            archiveFolder === ''
+              ? '보관 폴더가 정해지지 않았어요.'
+              : archiveFull
+                ? '서버에 남은 공간이 부족해요.'
+                : '',
+          ...(trip ? archiveTally(archivedPhotos.filter((item) => item.trip === trip)) : {}),
         });
         return;
       }
@@ -906,10 +935,19 @@ export async function startMockApi(
         return;
       }
 
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(trip)) {
+        send(res, 400, { error: 'bad_trip', detail: '어느 여행의 사진인지 알 수 없어요.' });
+        return;
+      }
+
       const raw = url.searchParams.get('name') ?? '';
-      const name = safeArchiveName(raw);
-      if (name === null) {
+      const safe = safeArchiveName(raw);
+      if (safe === null) {
         send(res, 400, { error: 'bad_type', detail: '사진 파일만 보관할 수 있어요.' });
+        return;
+      }
+      if (archiveFull) {
+        send(res, 507, { error: 'no_space', detail: '서버에 남은 공간이 부족해서 보관하지 못했어요.' });
         return;
       }
 
@@ -925,13 +963,25 @@ export async function startMockApi(
         // Bytes in = bytes out. The whole feature is that nothing between the
         // camera and the disk touches the file, so the mock stores the length
         // it actually received rather than the one the header claimed.
-        archivedPhotos.push({ name, bytes: body.length });
+        const hash = createHash('sha256').update(body).digest('hex').slice(0, 12);
+        const name = safe.replace(/(\.[a-z]+)$/, `-${hash}$1`);
+        const already = archivedPhotos.some((item) => item.trip === trip && item.name === name);
+        if (!already) {
+          archivedPhotos.push({
+            name,
+            bytes: body.length,
+            trip,
+            tripName: url.searchParams.get('trip_name') ?? '',
+            onServer: true,
+          });
+        }
         send(res, 200, {
           ok: true,
           folder: archiveFolder,
           name,
-          path: `${archiveFolder}/${name}`,
+          path: `${archiveFolder}/${trip}/${name}`,
           bytes: body.length,
+          already,
         });
       });
       return;
@@ -1101,6 +1151,13 @@ export async function startMockApi(
     },
     sessionRejects: () => sessionRejects,
     archived: () => [...archivedPhotos],
+    nasTook: () => {
+      for (const item of archivedPhotos) item.onServer = false;
+      nasCheckedAt = Math.floor(Date.now() / 1000);
+    },
+    setArchiveFull: (full) => {
+      archiveFull = full;
+    },
     conflicts: () => conflicts,
     metaReads: () => metaReads,
     puts: () => puts,
@@ -1146,6 +1203,8 @@ export async function startMockApi(
       notice = null;
       archiveFolder = '';
       archivedPhotos.length = 0;
+      nasCheckedAt = null;
+      archiveFull = false;
       conflicts = 0;
       metaReads = 0;
       puts = 0;

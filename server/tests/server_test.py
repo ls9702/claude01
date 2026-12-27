@@ -20,6 +20,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -146,9 +147,9 @@ class ByDomain(Server):
         self.assertIsNone(self.call("GET", "/data.php?meta=1", JEJU, JEJU_CODE)[1]["notice"])
 
         admin(OSAKA, action="archive-settings", folder="osaka-2026")
-        self.assertEqual(self.call("POST", "/archive.php?name=a.jpg", OSAKA, OSAKA_CODE, JPEG)[0], 200)
-        self.assertTrue((self.root / "archive/osaka-2026/a.jpg").is_file())
-        self.assertEqual(self.call("POST", "/archive.php?name=a.jpg", JEJU, JEJU_CODE, JPEG)[1]["error"], "no_folder")
+        self.assertEqual(self.call("POST", "/archive.php?name=a.jpg&trip=t1", OSAKA, OSAKA_CODE, JPEG)[0], 200)
+        self.assertEqual(len(list((self.root / "archive/osaka-2026/t1").glob("a-*.jpg"))), 1)
+        self.assertEqual(self.call("POST", "/archive.php?name=a.jpg&trip=t1", JEJU, JEJU_CODE, JPEG)[1]["error"], "no_folder")
 
     def test_up_to_eight_people_and_each_trip_has_its_own(self):
         def save(session, profiles):
@@ -294,12 +295,111 @@ class Uploads(Server):
         self.call("POST", "/admin.php", OSAKA, admin=ADMIN, body={"action": "archive-settings", "folder": "o"})
         half = JPEG + b"\0" * 300_000
         self.cut_short("PUT", "/image.php?id=photo1", half)
-        self.cut_short("POST", "/archive.php?name=a.jpg", half)
+        self.cut_short("POST", "/archive.php?name=a.jpg&trip=t1", half)
         self.assertEqual(self.call("GET", "/image.php?id=photo1", OSAKA, OSAKA_CODE)[0], 404)
         self.assertEqual(list((self.root / "archive").rglob("*.jpg")), [])
 
+    def archive(self, name, trip, body=JPEG, trip_name=""):
+        query = urllib.parse.urlencode({"name": name, "trip": trip, "trip_name": trip_name})
+        return self.call("POST", f"/archive.php?{query}", OSAKA, OSAKA_CODE, body)
+
+    def folder(self, name="o"):
+        self.call("POST", "/admin.php", OSAKA, admin=ADMIN, body={"action": "archive-settings", "folder": name})
+        return self.root / "archive" / name
+
+    def test_each_trip_keeps_its_originals_in_its_own_folder(self):
+        base = self.folder()
+        status, one = self.archive("IMG_0001.jpg", "Trip_A-1", trip_name="오사카\n4박")
+        self.assertEqual((status, one["already"]), (200, False))
+        self.archive("IMG_0001.jpg", "b", trip_name="제주")
+        self.assertRegex(one["name"], r"^IMG_0001-[0-9a-f]{12}\.jpg$")
+        self.assertEqual((base / "Trip_A-1" / one["name"]).read_bytes(), JPEG)
+        self.assertEqual(one["path"], f"o/Trip_A-1/{one['name']}")
+
+        # 폴더를 연 사람이 어느 여행인지 안다. 이름을 바꾸면 따라간다.
+        note = base / "Trip_A-1/_trip.json"
+        self.assertEqual(json.loads(note.read_text()), {"v": 1, "id": "Trip_A-1", "name": "오사카 4박"})
+        self.archive("IMG_0002.jpg", "Trip_A-1", trip_name="오사카 5박")
+        self.assertEqual(json.loads(note.read_text())["name"], "오사카 5박")
+
+        # 쓰다 만 것이나 임시 파일이 남지 않는다 — NAS가 가져가는 폴더다.
+        self.assertEqual([p.name for p in base.rglob(".*")], [])
+
+    def test_a_trip_id_cannot_leave_the_folder(self):
+        base = self.folder()
+        for trip in ("", "..", "a/b", "../x", "a.b", "a\n", "x" * 65, "여행"):
+            status, body = self.archive("a.jpg", trip)
+            self.assertEqual((status, body["error"]), (400, "bad_trip"), repr(trip))
+        self.assertEqual(self.call("POST", "/archive.php?name=a.jpg&trip[]=x", OSAKA, OSAKA_CODE, JPEG)[1]["error"], "bad_trip")
+        self.assertFalse(base.exists())
+
+    def test_a_name_is_never_reused_for_another_photo(self):
+        # 서버에서 지워진 이름이 다시 쓰이면 NAS에 있는 옛 사진을 덮는다.
+        base = self.folder() / "a"
+        first = self.archive("IMG_0001.jpg", "a", JPEG + b"1")[1]["name"]
+        (base / first).unlink()
+        second = self.archive("IMG_0001.jpg", "a", JPEG + b"2")[1]["name"]
+        self.assertNotEqual(first, second)
+        # 아주 긴 이름도 잘리는 것은 앞쪽이지 해시가 아니다.
+        longs = {self.archive("a" * 300 + ".jpg", "a", JPEG + bytes([n]))[1]["name"] for n in range(3)}
+        self.assertEqual((len(longs), max(map(len, longs))), (3, 120))
+
+    def test_the_nas_list_says_what_has_moved(self):
+        base = self.folder() / "a"
+
+        def check():
+            body = self.call("GET", "/archive.php?check=1&trip=a", OSAKA, OSAKA_CODE)[1]
+            return body["writable"], body["waiting"], body["moved"], body["checkedAt"]
+
+        def admin():
+            state = self.call("GET", "/admin.php", OSAKA, admin=ADMIN)[1]["archive"]
+            return state["count"], state["waiting"], state["moved"], state["checkedAt"]
+
+        self.assertEqual(check(), (True, 0, 0, None))
+        names = [self.archive(f"{n}.jpg", "a", JPEG + bytes([n]), "오사카")[1]["name"] for n in range(3)]
+        (base / ".data-half").write_bytes(b"x")
+        self.assertEqual((check(), admin()), ((True, 3, 0, None), (3, 3, 0, None)))
+
+        # 두 장을 받아 갔고, 그중 하나는 서버에서 지워졌다.
+        (base / "_nas.json").write_text(json.dumps({"v": 1, "checkedAt": 1766800000, "files": names[:2]}))
+        (base / names[0]).unlink()
+        self.assertEqual((check(), admin()), ((True, 1, 2, 1766800000), (2, 1, 2, 1766800000)))
+
+        # NAS로 간 사진을 또 올려도 서버에 다시 쌓지 않는다.
+        self.assertTrue(self.archive("0.jpg", "a", JPEG + bytes([0]))[1]["already"])
+        self.assertFalse((base / names[0]).exists())
+
+        # 읽을 수 없는 목록은 「아직 아무것도 안 갔다」로 본다.
+        for broken in ("{", "[]", '{"checkedAt":"x","files":[]}', '{"checkedAt":1,"files":"x"}'):
+            (base / "_nas.json").write_text(broken)
+            self.assertEqual(check(), (True, 2, 0, None), broken)
+
     def test_a_photo_id_is_one_line(self):
         self.assertEqual(self.call("PUT", "/image.php?id=abcdef%0a", OSAKA, OSAKA_CODE, JPEG)[0], 400)
+
+
+class NoRoom(Server):
+    # 어떤 디스크에도 없는 만큼을 비워 두라고 한다.
+    extra = "'ARCHIVE_KEEP_FREE_MB' => 1000000000,"
+
+    def test_originals_stop_before_the_trip_data_does(self):
+        self.call("POST", "/admin.php", OSAKA, admin=ADMIN, body={"action": "archive-settings", "folder": "o"})
+        status, body = self.call("POST", "/archive.php?name=a.jpg&trip=t1", OSAKA, OSAKA_CODE, JPEG)
+        self.assertEqual((status, body["error"]), (507, "no_space"))
+        self.assertIn("공간", body["detail"])
+        self.assertEqual(list((self.root / "archive").rglob("*.jpg")), [])
+        self.assertFalse(self.call("GET", "/archive.php?check=1", OSAKA, OSAKA_CODE)[1]["writable"])
+        self.assertEqual(self.push(OSAKA, OSAKA_CODE, "일정은 계속 저장된다")[0], 200)
+
+
+class NumberedSession(Server):
+    sites = f"['{OSAKA}' => ['session' => '2026', 'code' => '{OSAKA_CODE}'], '{JEJU}' => ['session' => 'jeju', 'code' => '{JEJU_CODE}']]"
+
+    def test_a_session_may_be_named_with_digits_only(self):
+        self.assertEqual(self.push(OSAKA, OSAKA_CODE, "오사카")[0], 200)
+        status, state = self.call("GET", "/admin.php", OSAKA, admin=ADMIN)
+        self.assertEqual(status, 200, state)
+        self.assertEqual([(s["id"], s["active"]) for s in state["sessions"]], [("2026", True), ("jeju", False)])
 
 
 class Saving(Server):
@@ -535,7 +635,7 @@ class OneShot(Ai):
         self.assertEqual((status, body), (200, {"text": "화요일에 쉬어요", "citations": [{"title": "제목", "uri": "https://a.example/"}]}))
         sent = self.asked[0]
         self.assertEqual(sent["output_config"], {"effort": "low"})
-        self.assertEqual(sent["tools"], [{"type": "web_search_20260318", "name": "web_search", "max_uses": 5, "response_inclusion": "excluded",
+        self.assertEqual(sent["tools"], [{"type": "web_search_20260318", "name": "web_search", "max_uses": 5, "allowed_callers": ["direct"],
                                           "user_location": {"type": "approximate", "country": "KR", "timezone": "Asia/Seoul"}}])
 
     def test_failures_say_what_to_do_and_never_show_the_key(self):

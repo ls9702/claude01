@@ -1,53 +1,42 @@
 <?php
 /**
- * Trip Board — 여행 사진 NAS 보관함 (M46).
+ * Trip Board — 여행 사진 원본 보관 (M46 · M64).
  *
- * The opposite of `image.php` in the one way that matters. A card photo is
- * *content*: the client shrinks it to 500KB because it will be rendered in a
- * 96px tile on a phone and synced to two devices forever. A photo filed here is
- * an **original**, on its way to the NAS to be kept — so nothing is resized,
- * nothing is recompressed, and the bytes that leave the camera are the bytes
- * that land on the disk. That is the whole feature.
+ * 카드 사진(`image.php`)과 반대다. 줄이지도 다시 압축하지도 않고, 카메라에서 나온
+ * 바이트를 그대로 디스크에 둔다. 앱의 계획 데이터는 이 파일들을 가리키지 않고, 앱은
+ * 원본을 다시 읽지 않는다.
  *
- * It is also not part of the plan: nothing in the workspace points at these
- * files, no sync ever reads them back, and deleting one changes nothing in the
- * app. This is an upload button that happens to be in a trip planner.
+ * ## 마지막 보관 장소는 NAS다
  *
- * ## Contract
+ * 서버는 잠시 받아 두는 곳이다. NAS가 이 폴더를 **가져가고**, 받은 것이 확인된
+ * 원본은 며칠 뒤 서버에서 지워진다. 여기서 NAS로 보내는 코드는 없고, 두지도 않는다 —
+ * 인터넷에 열린 서버가 뚫려도 NAS까지 가는 길이 없어야 한다. 가져가는 쪽과 맞춘 약속은
+ * `docs/archive-contract.md`에 있다. 아래의 폴더·이름·파일 모양을 바꾸면 그쪽도 바뀐다.
  *
- *   GET  ?check=1            → 200 {"ok":true,"writable":bool,"folder":"…"}  (M47)
- *   POST ?name=<원본 파일명>  → 200 {"ok":true,"path":"<folder>/<file>","bytes":N}
- *                              400 {"error":"bad_name"|"bad_type"|"empty"}
- *                              409 {"error":"no_folder"}   보관 폴더 미설정
- *                              413 {"error":"payload_too_large"}
- *                              500 {"error":"not_configured"|"storage_error"}
- *   other                    → 405
+ *   ARCHIVE_DIR / <폴더> / <여행 id> / <이름>-<내용 해시 12자>.<확장자>
+ *                                   / _trip.json   여행 이름 (앱이 쓴다)
+ *                                   / _nas.json    NAS가 받은 이름들 (앱은 읽기만)
+ *   `.`으로 시작하는 이름은 아직 쓰는 중이다.
  *
- * Auth is `X-Sync-Token`, **not** the admin token: filing a photo is something
- * both travellers do all week, while choosing *where* the photos go is a
- * one-time decision that belongs to the administrator (`admin.php`).
+ * 이름에 내용의 해시를 넣는 이유: 서버에서 지워진 이름이 비었다고 다시 쓰이면, 새
+ * 사진이 NAS에 있는 옛 `IMG_0001.jpg`를 덮는다. 내용이 다르면 이름도 다르게 해 두면
+ * 무엇을 언제 지우든 그런 일이 없다. 같은 사진을 두 번 올려도 한 장이다.
  *
- * ## Where the bytes land
+ * ## 계약
  *
- *   ARCHIVE_DIR (config.php) / <folder> / <safe original name>
+ *   GET  ?check=1[&trip=<id>] → 200 {ok, writable, folder, detail, [waiting, moved, checkedAt]}
+ *   POST ?name=&trip=<id>&trip_name=<이름>
+ *                             → 200 {ok, folder, name, path, bytes, already}
+ *                               400 bad_type | bad_trip | empty | truncated
+ *                               409 no_folder      보관 폴더 미설정
+ *                               413 payload_too_large | php_limit
+ *                               500 not_configured | storage_error
+ *                               507 no_space
  *
- * `ARCHIVE_DIR` is the base and comes from a file only the owner can edit. The
- * only thing the admin screen can choose is `<folder>`, a single subfolder name
- * matched against a whitelist regex — lowercase letters, digits, hyphens. There
- * is no `.` in that set, so there is no `..`, so a photo can never be written
- * outside the base no matter what arrives over the wire.
+ * 인증은 `X-Sync-Token`이다. 사진은 일행 모두가 올리고, 폴더를 정하는 것만 관리자다.
+ * 폴더와 여행 id는 화이트리스트로만 받는다 — 둘 다 `.`과 `/`가 없어 밖으로 나갈 수 없다.
  *
- * The filename is rebuilt rather than trusted: directory parts are dropped, the
- * extension must be one of {@link ALLOWED_EXTENSIONS}, and everything outside
- * `[A-Za-z0-9._-]` becomes `_`. A name that is already taken gets a timestamp
- * suffix instead of overwriting — the whole point of an archive is that nothing
- * in it disappears.
- *
- * ## Videos
- *
- * Deliberately not accepted. A phone's 4K clip is hundreds of megabytes, PHP
- * would have to be reconfigured to take one, and a browser upload with no
- * resume is the wrong tool for it — File Station is right there. Photos only.
+ * 동영상은 받지 않는다. 폰의 4K 한 편이 수백 MB고, 브라우저 업로드에는 이어받기가 없다.
  */
 
 declare(strict_types=1);
@@ -66,8 +55,17 @@ const MAX_BODY_BYTES = 64 * 1024 * 1024;
 /** Photo extensions we will file. Videos are deliberately absent — see above. */
 const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp'];
 
-/** Archive subfolder names — same whitelist shape as a session id. */
-const FOLDER_PATTERN = '/^[a-z0-9][a-z0-9-]{0,63}$/D';
+/** 여행 id — 클라이언트의 `newId()`(nanoid)가 쓰는 글자들. */
+const TRIP_ID_PATTERN = '/^[A-Za-z0-9_-]{1,64}$/D';
+
+/** 이름 끝에 붙는 내용 해시의 길이. 48비트면 한 여행에서 겹칠 일이 없다. */
+const HASH_LEN = 12;
+
+/**
+ * 늘 비워 두는 자리(MB). 여행 데이터도 같은 SD카드에 산다 — 원본이 끝까지 채우면
+ * 일정과 메모까지 저장되지 않는다.
+ */
+const KEEP_FREE_MB = 1024;
 
 /** Longest stored filename, extension included. */
 const MAX_NAME_LEN = 120;
@@ -133,64 +131,37 @@ function safe_archive_name(string $raw): ?string
     return $stem . '.' . $ext;
 }
 
-/**
- * A path in `$dir` that is not taken yet.
- *
- * First the name as given; then `<stem>-YYYYMMDD-HHMMSS.<ext>`, which is what
- * two phones filing `IMG_0001.jpg` from the same trip actually need; then a
- * counter, for the pathological case of two uploads in the same second.
- */
-function unique_target(string $dir, string $name): ?string
+/** `IMG_0001.jpg` + 내용 → `IMG_0001-1a2b3c4d5e6f.jpg`. */
+function stored_name(string $name, string $body): string
 {
-    if (!file_exists($dir . '/' . $name)) {
-        return $dir . '/' . $name;
-    }
-
-    $dot  = strrpos($name, '.');
-    $stem = substr($name, 0, (int) $dot);
-    $ext  = substr($name, (int) $dot + 1);
-
-    $stamped = sprintf('%s-%s.%s', $stem, date('Ymd-His'), $ext);
-    if (!file_exists($dir . '/' . $stamped)) {
-        return $dir . '/' . $stamped;
-    }
-
-    for ($i = 2; $i < 100; $i += 1) {
-        $candidate = sprintf('%s-%s-%d.%s', $stem, date('Ymd-His'), $i, $ext);
-        if (!file_exists($dir . '/' . $candidate)) {
-            return $dir . '/' . $candidate;
-        }
-    }
-    return null;
+    $dot  = (int) strrpos($name, '.');
+    $ext  = substr($name, $dot);
+    $hash = '-' . substr(hash('sha256', $body), 0, HASH_LEN);
+    return substr($name, 0, min($dot, MAX_NAME_LEN - strlen($hash . $ext))) . $hash . $ext;
 }
 
-/** Writes bytes atomically: temp file in the same directory, then `rename()`. */
-function write_atomic(string $target, string $contents): bool
+/** 이만큼 더 받아도 비워 둘 자리가 남는가. 재지 못하면 막지 않는다. */
+function has_room(string $archiveDir, array $config, int $bytes): bool
 {
-    $tmp = tempnam(dirname($target), '.archive-');
-    if ($tmp === false) {
-        return false;
+    $free = @disk_free_space($archiveDir);
+    $keep = (int) ($config['ARCHIVE_KEEP_FREE_MB'] ?? KEEP_FREE_MB) * 1024 * 1024;
+    return $free === false || $free - $bytes > $keep;
+}
+
+/**
+ * 폴더를 연 사람이 어느 여행인지 알게 하는 작은 파일. id는 바뀌지 않지만 여행 이름은
+ * 바뀐다. 못 적어도 사진 보관은 계속한다.
+ */
+function write_trip_note(string $dir, string $trip, string $rawName): void
+{
+    $name = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $rawName));
+    $note = json_encode(
+        ['v' => 1, 'id' => $trip, 'name' => mb_substr($name, 0, 80)],
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT,
+    ) . "\n";
+    if ($name !== '' && @file_get_contents($dir . '/_trip.json') !== $note) {
+        tb_write_atomic($dir . '/_trip.json', $note);
     }
-    $handle = fopen($tmp, 'wb');
-    if ($handle === false) {
-        @unlink($tmp);
-        return false;
-    }
-    $ok = fwrite($handle, $contents) === strlen($contents);
-    if ($ok) {
-        fflush($handle);
-    }
-    fclose($handle);
-    if (!$ok) {
-        @unlink($tmp);
-        return false;
-    }
-    @chmod($tmp, 0640);
-    if (!rename($tmp, $target)) {
-        @unlink($tmp);
-        return false;
-    }
-    return true;
 }
 
 /* ------------------------------------------------------------------ *
@@ -200,49 +171,42 @@ function write_atomic(string $target, string $contents): bool
 ['config' => $config, 'site' => $site, 'dataDir' => $dataDir] = tb_enter(__DIR__ . '/config.php');
 $archiveDir = isset($config['ARCHIVE_DIR']) ? rtrim((string) $config['ARCHIVE_DIR'], '/') : '';
 
+$folder = tb_archive_folder(tb_scope_dir($dataDir, $site));
+$trip   = $_GET['trip'] ?? '';
+$tripOk = is_string($trip) && preg_match(TRIP_ID_PATTERN, $trip) === 1;
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 /* ------------------------------------------------------------------ *
- * ?check=1 — 키 점검 (M47)
- *
- * "Can a photo be filed right now?", answered without filing one. Three things
- * have to line up — a base path in config.php, a folder the administrator
- * chose, and a web user who can write to it — and each fails differently and
- * silently. This says which.
+ * ?check=1 — 지금 사진을 올릴 수 있는가 (M47), 그 여행의 원본은 어디까지 갔는가 (M64)
  * ------------------------------------------------------------------ */
 
 if (($method === 'GET' || $method === 'HEAD') && isset($_GET['check'])) {
-    $folder = '';
-    $settingsRaw = @file_get_contents(tb_scope_dir($dataDir, $site) . '/archive-settings.json');
-    if (is_string($settingsRaw) && $settingsRaw !== '') {
-        $settings = json_decode($settingsRaw, true);
-        if (is_array($settings) && isset($settings['folder']) && is_string($settings['folder'])) {
-            $folder = $settings['folder'];
+    $detail = '';
+    if ($archiveDir === '') {
+        $detail = 'config.php에 ARCHIVE_DIR이 없어요.';
+    } elseif ($folder === '') {
+        $detail = '보관 폴더가 정해지지 않았어요.';
+    } else {
+        // 아직 없는 폴더는 여기서 만든다 — 첫 업로드가 어차피 만들 것이고, 만들어
+        // 봐야 「쓸 수 있다」가 사실이 된다.
+        $dir = $archiveDir . '/' . $folder;
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0770, true);
+        }
+        if (!is_dir($dir) || !is_writable($dir)) {
+            $detail = '보관 폴더에 쓸 수 없어요. ARCHIVE_DIR 권한을 확인해 주세요.';
+        } elseif (!has_room($archiveDir, $config, 0)) {
+            $detail = '서버에 남은 공간이 부족해요.';
         }
     }
 
-    if ($archiveDir === '') {
-        respond(200, ['ok' => true, 'writable' => false, 'folder' => '', 'detail' => 'config.php에 ARCHIVE_DIR이 없어요.']);
+    $answer = ['ok' => true, 'writable' => $detail === '', 'folder' => $folder, 'detail' => $detail];
+    if ($tripOk && $archiveDir !== '' && $folder !== '') {
+        $tally = tb_archive_tally($archiveDir . '/' . $folder . '/' . $trip);
+        $answer += ['waiting' => $tally['waiting'], 'moved' => $tally['moved'], 'checkedAt' => $tally['checkedAt']];
     }
-    if ($folder === '' || preg_match(FOLDER_PATTERN, $folder) !== 1) {
-        respond(200, ['ok' => true, 'writable' => false, 'folder' => $folder, 'detail' => '보관 폴더가 정해지지 않았어요.']);
-    }
-
-    $dir = $archiveDir . '/' . $folder;
-    // Created here on purpose: "the folder does not exist yet" is not a failure
-    // the owner should have to go and fix by hand — the first upload would have
-    // made it anyway, and doing it now is what makes the ✓ honest.
-    if (!is_dir($dir)) {
-        @mkdir($dir, 0770, true);
-    }
-    $writable = is_dir($dir) && is_writable($dir);
-
-    respond(200, [
-        'ok'       => true,
-        'writable' => $writable,
-        'folder'   => $folder,
-        'detail'   => $writable ? '' : '보관 폴더에 쓸 수 없어요. ARCHIVE_DIR 권한을 확인해 주세요.',
-    ]);
+    respond(200, $answer);
 }
 
 if ($method !== 'POST') {
@@ -255,22 +219,14 @@ if ($archiveDir === '') {
 }
 
 /* ------------------------------------------------------------------ *
- * Where to (the admin's folder) and what to call it
+ * Where to (the admin's folder, then the trip) and what to call it
  * ------------------------------------------------------------------ */
 
-$folder = '';
-$settingsRaw = @file_get_contents(tb_scope_dir($dataDir, $site) . '/archive-settings.json');
-if (is_string($settingsRaw) && $settingsRaw !== '') {
-    $settings = json_decode($settingsRaw, true);
-    if (is_array($settings) && isset($settings['folder']) && is_string($settings['folder'])) {
-        $folder = $settings['folder'];
-    }
-}
-// Revalidated here even though `admin.php` validated it on the way in: this is
-// the side that turns the string into a path, and the file it came from is one
-// a hand edit can reach.
-if ($folder === '' || preg_match(FOLDER_PATTERN, $folder) !== 1) {
+if ($folder === '') {
     fail(409, 'no_folder', '보관할 폴더가 아직 정해지지 않았어요. 관리자에게 문의해 주세요.');
+}
+if (!$tripOk) {
+    fail(400, 'bad_trip', '어느 여행의 사진인지 알 수 없어요. 앱을 새로 고친 뒤 다시 보내 주세요.');
 }
 
 $name = safe_archive_name((string) ($_GET['name'] ?? ''));
@@ -285,6 +241,10 @@ if ($name === null) {
 $declared = isset($_SERVER['CONTENT_LENGTH']) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
 if ($declared > MAX_BODY_BYTES) {
     fail(413, 'payload_too_large', '사진 한 장이 너무 커요 (최대 64MB).');
+}
+// 본문을 받기 전에 본다 — 못 둘 사진을 다 받고 나서 거절하면 폰의 데이터만 쓴다.
+if (!has_room($archiveDir, $config, $declared)) {
+    fail(507, 'no_space', '서버에 남은 공간이 부족해서 보관하지 못했어요. 사진은 폰에 그대로 두고 관리자에게 알려 주세요.');
 }
 
 $body = file_get_contents('php://input', false, null, 0, MAX_BODY_BYTES + 1);
@@ -310,7 +270,7 @@ if (tb_truncated($body)) {
     fail(400, 'truncated', '사진이 끝까지 도착하지 않았어요. 다시 보내 주세요.');
 }
 
-$dir = $archiveDir . '/' . $folder;
+$dir = $archiveDir . '/' . $folder . '/' . $trip;
 if (!is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
     fail(500, 'storage_error', '보관 폴더를 만들 수 없어요. ARCHIVE_DIR 권한을 확인해 주세요.');
 }
@@ -318,18 +278,22 @@ if (!is_writable($dir)) {
     fail(500, 'storage_error', '보관 폴더에 쓸 수 없어요. ARCHIVE_DIR 권한을 확인해 주세요.');
 }
 
-$target = unique_target($dir, $name);
-if ($target === null || !write_atomic($target, $body)) {
+$stored  = stored_name($name, $body);
+$target  = $dir . '/' . $stored;
+// 서버에 있거나 이미 NAS로 간 사진이면 다시 적지 않는다.
+$already = is_file($target) || in_array($stored, tb_archive_nas($dir)['files'], true);
+if (!$already && !tb_write_atomic($target, $body)) {
     fail(500, 'storage_error', '저장에 실패했어요.');
 }
+$tripName = $_GET['trip_name'] ?? '';
+write_trip_note($dir, $trip, is_string($tripName) ? $tripName : '');
 
-// The response names the *relative* place — `2026-11-osaka/IMG_0001.jpg`. The
-// absolute base is the owner's business and is already on the admin screen;
-// echoing it to every phone would put a NAS volume path in a chat screenshot.
+// 답에는 보관함 안의 상대 경로만 싣는다. 서버의 실제 경로는 관리자 화면의 것이다.
 respond(200, [
-    'ok'     => true,
-    'folder' => $folder,
-    'name'   => basename($target),
-    'path'   => $folder . '/' . basename($target),
-    'bytes'  => strlen($body),
+    'ok'      => true,
+    'folder'  => $folder,
+    'name'    => $stored,
+    'path'    => $folder . '/' . $trip . '/' . $stored,
+    'bytes'   => strlen($body),
+    'already' => $already,
 ]);

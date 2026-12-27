@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useGoogleMapsKey } from '../../map/gmapsKey';
-import { useWorkspaceStore, type SheetEngineChoice } from '../../stores/workspaceStore';
+import { engineToStore, sheetEngine } from '../../map/sheetEngine';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useUndoStore, UNDO_DESTRUCTIVE_MS } from '../../stores/undoStore';
-import type { FlightLeg, Id, Sheet as SheetModel } from '../../types/models';
+import type { FlightLeg, Id, MapEngine, Sheet as SheetModel } from '../../types/models';
 import {
   FLIGHT_CARD_PREFIX,
   MAX_SHEET_DAYS,
@@ -243,8 +244,8 @@ function DayStepper({ value, onChange }: DayStepperProps) {
 }
 
 interface EngineChoiceProps {
-  value: SheetEngineChoice;
-  onChange: (next: SheetEngineChoice) => void;
+  value: MapEngine;
+  onChange: (next: MapEngine) => void;
 }
 
 /**
@@ -252,8 +253,7 @@ interface EngineChoiceProps {
  *
  * **조용해야 하는 줄**이다. 새 시트를 만드는 사람이 실제로 묻는 것은 「며칠짜리
  * 일정인가」이고, 지도 엔진은 그 다음 순서의 취향이다. 그래서 폼의 맨 아래,
- * 미리보기 바로 위에 앉고 기본값은 OSM이다 — 지금까지의 모든 시트가 그랬고,
- * 아무것도 고르지 않은 사람이 얻는 것도 그것이어야 한다.
+ * 미리보기 바로 위에 앉고 기본값은 앱의 기본인 구글이다.
  */
 function EngineChoice({ value, onChange }: EngineChoiceProps) {
   return (
@@ -266,8 +266,8 @@ function EngineChoice({ value, onChange }: EngineChoiceProps) {
       >
         {(
           [
-            ['osm', 'OSM 지도', 'wizard-engine-osm'],
             ['google', '구글 지도', 'wizard-engine-google'],
+            ['osm', 'OSM 지도', 'wizard-engine-osm'],
           ] as const
         ).map(([choice, label, testId]) => (
           <button
@@ -346,9 +346,10 @@ export default function SheetWizard({
   const [dayCount, setDayCount] = useState(
     sheet && sheet.dayOrder.length > 0 ? sheet.dayOrder.length : 3,
   );
-  /** 지도 엔진 (M41) — 키가 있는 기기에서만 고를 수 있고, 기본은 OSM. */
+  /** 지도 엔진 (M41) — 키가 있는 기기에서만 고를 수 있고, 기본은 구글. */
   const googleKey = useGoogleMapsKey();
-  const [engine, setEngine] = useState<SheetEngineChoice>('osm');
+  // 채울 빈 시트에 고른 OSM이 적혀 있으면 그 선택에서 시작한다.
+  const [engine, setEngine] = useState<MapEngine>(() => sheetEngine(fillSheet));
   // 수정 mode에서는 묻지 않는다: 이 폼이 고쳐 주는 것은 항공편과 기간이고,
   // 이미 있는 시트의 지도를 바꾸는 길은 ⋯ 메뉴의 「복제」다.
   const showEngine = Boolean(googleKey) && !editing;
@@ -408,8 +409,12 @@ export default function SheetWizard({
       // 고른 지도는 시트가 생긴 **뒤에** 한 줄로 적는다 (M41). 만들기 경로가 둘
       // (빈 껍데기 채우기 · 새로 만들기)이라, 두 생성 함수에 각각 인자를 다는
       // 것보다 결과 id 하나에 같은 패치를 얹는 편이 갈래가 하나 적다.
+      // 값이 달라질 때만 적는다: 기본(구글)인 새 시트에는 적을 것이 없고, OSM이던
+      // 빈 껍데기를 구글로 채우면 그 표시를 걷어내야 한다.
       const stampEngine = (sheetId: Id) => {
-        if (showEngine && engine === 'google') updateSheet(sheetId, { mapEngine: 'google' });
+        if (showEngine && engine !== sheetEngine(fillSheet)) {
+          updateSheet(sheetId, { mapEngine: engineToStore(engine) });
+        }
       };
 
       // 지워지는 배치가 있으면 저장 **직전**의 워크스페이스를 붙잡아 둔다.

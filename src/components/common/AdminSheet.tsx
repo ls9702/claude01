@@ -25,6 +25,7 @@ import { useServerStateStore } from '../../stores/serverState';
 import { normalizeSessionId } from '../../sync/session';
 import { pollOnce, syncNow } from '../../sync/syncEngine';
 import { formatBytes } from '../../utils/photos';
+import { formatStamp } from '../../utils/time';
 import ConfirmDialog from './ConfirmDialog';
 import Icon from './Icon';
 import SessionPeople from './SessionPeople';
@@ -506,8 +507,15 @@ export default function AdminSheet({ onClose }: { onClose: () => void }) {
           </p>
           <p className="mt-0.5 text-ink-faint">
             보관함 {state.archive.folder || '(폴더 미설정)'} · {formatBytes(state.archive.bytes)} ·{' '}
-            {state.archive.count}개
+            {state.archive.count}장
           </p>
+          {/* NAS가 한 번이라도 다녀갔을 때만 — 멈췄다면 이 시각이 멈춰 있다 (M64). */}
+          {state.archive.checkedAt !== null ? (
+            <p data-testid="admin-archive-nas" className="mt-0.5 text-ink-faint">
+              NAS로 옮겨짐 {state.archive.moved}장 · 대기 {state.archive.waiting}장 ·{' '}
+              {formatStamp(state.archive.checkedAt)} 확인
+            </p>
+          ) : null}
           {state.usage && state.usage.diskTotal > 0 ? (
             <p data-testid="admin-disk" className="mt-0.5 text-ink-faint">
               서버 여유 {formatBytes(state.usage.diskFree)} / {formatBytes(state.usage.diskTotal)}
@@ -721,7 +729,8 @@ export default function AdminSheet({ onClose }: { onClose: () => void }) {
             </button>
           </div>
           <p className="mt-1 text-micro font-normal text-ink-faint">
-            기준 경로 아래의 폴더 이름만 정해요 (영문 소문자·숫자·하이픈).
+            기준 경로 아래의 폴더 이름만 정해요 (영문 소문자·숫자·하이픈). 그 안은 여행마다
+            저절로 나뉘고, NAS가 여기서 가져가요.
           </p>
         </div>
 

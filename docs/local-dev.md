@@ -72,15 +72,15 @@ http://localhost:8080 을 열고 접속 코드에 `local-test-code`를 넣는다
 
 ## 4. 배포 zip 만들기
 
-1. `src/patchNotes.ts` 맨 앞에 이번 회차를 더한다. 앱의 NEW 배지가 이것으로 뜬다.
+1. 버전을 올린다. 화면 전체가 바뀌는 큰 변경은 앞자리를(`2.0`), 나머지는 뒷자리를 올린다(`1.1`). `src/patchNotes.ts` 맨 앞에 그 버전의 회차를 더하고 `npm version 1.1.0 --no-git-tag-version`으로 `package.json`을 맞춘다. 앱의 NEW 배지와 버전 표시, zip 이름이 이것을 따른다.
 2. 시험을 통과시키고 커밋한다.
-3. 묶는다. 번호는 마지막 zip보다 하나 크게 한다. 마지막은 **v35**다.
+3. 묶는다.
 
 ```bash
-npm run build && npm run pack -- v36
+npm run build && npm run pack
 ```
 
-비밀값이 섞였거나 빌드가 오래됐으면 만들지 않고 이유를 말한다. 만든 `trip-board-v36.zip`은 git에 올라가지 않는다. 파이에 올리는 순서는 `deploy-pi.md` 8절이다.
+비밀값이 섞였거나, 빌드가 오래됐거나, 두 곳의 버전이 다르면 만들지 않고 이유를 말한다. 만든 `trip-board-1.1.zip`은 git에 올라가지 않는다. 파이에 올리는 순서는 `deploy-pi.md` 8절이다.
 
 `git push`를 하면 GitHub Pages의 확인용 주소도 몇 분 뒤 새 화면으로 바뀐다. 파이는 zip을 올려야 바뀐다.
 

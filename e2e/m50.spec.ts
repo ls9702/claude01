@@ -297,6 +297,10 @@ test('보드가 창보다 넓으면 하단에 대리 스크롤 막대가 서고,
   const proxy = page.getByTestId('board-hscrollbar');
   await expect(proxy).toBeVisible();
 
+  // 막대는 하나다 — 보드 끝이 화면 안에 들어오면 진짜 막대까지 두 줄로 보였다.
+  // 시험용 브라우저는 막대를 그리지 않아 높이로는 알 수 없고, 숨기라는 규칙을 본다.
+  await expect(page.getByTestId('board-scroller')).toHaveCSS('scrollbar-width', 'none');
+
   // 대리를 끌면 진짜 스크롤러가 따라온다.
   await proxy.evaluate((el) => {
     el.scrollLeft = 240;

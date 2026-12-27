@@ -75,7 +75,26 @@ export default function TabBar() {
           가장 긴 「드로우」(33px)도 320px 화면의 한 칸(53px)에 들어간다. 활자는
           여섯이 모두 같다 — 하나만 작으면 그 칸만 아래로 처져 보인다. */}
       <div className="mx-auto grid max-w-3xl grid-cols-6 lg:flex lg:h-14 lg:max-w-none lg:items-center lg:gap-1 lg:px-4">
-        <span className="hidden select-none pr-4 text-title text-ink lg:block">Trip Board</span>
+        {/* 로고는 첫 화면으로 가는 문이다. 폰에는 없다 — 아래쪽 바의 첫 칸이 여행이다. */}
+        <button
+          type="button"
+          data-testid="home-logo"
+          aria-label="Trip Board, 첫 화면으로"
+          onClick={() => {
+            setTab('trips');
+            window.scrollTo(0, 0);
+          }}
+          className="-ml-2 mr-2 hidden h-10 shrink-0 select-none items-center gap-2 rounded-md px-2 text-title text-ink transition-colors duration-[140ms] ease-quick hover:bg-sunken lg:flex"
+        >
+          <img
+            src={`${import.meta.env.BASE_URL}icons/icon.svg`}
+            alt=""
+            width={28}
+            height={28}
+            className="h-7 w-7"
+          />
+          Trip Board
+        </button>
 
         {TAB_IDS.map((tab) => {
           const active = tab === activeTab;

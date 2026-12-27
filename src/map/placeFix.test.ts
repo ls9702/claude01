@@ -7,7 +7,7 @@ import {
   placeFixBias,
   placeFixDistanceLine,
 } from './placeFix';
-import { emptyWorkspace, type Workspace } from '../types/models';
+import { emptyWorkspace, type MapEngine, type Workspace } from '../types/models';
 
 /** 오사카 난바 근처의 한 점. */
 const BASE = { lat: 34.6659, lng: 135.5013 };
@@ -88,7 +88,7 @@ describe('isUsablePoint', () => {
 });
 
 /** 일자 하나를 든 시트 하나짜리 워크스페이스. */
-function workspaceWithSheet(engine?: 'google'): Workspace {
+function workspaceWithSheet(engine?: MapEngine): Workspace {
   const workspace = emptyWorkspace();
   workspace.trips.t1 = {
     id: 't1',
@@ -132,14 +132,21 @@ function workspaceWithSheet(engine?: 'google'): Workspace {
 }
 
 describe('isGoogleSheetDay', () => {
-  it('구글 시트의 일자에만 참이다', () => {
+  it('OSM을 고른 시트의 일자만 빼고 참이다', () => {
     expect(isGoogleSheetDay(workspaceWithSheet('google'), 'd1')).toBe(true);
-    expect(isGoogleSheetDay(workspaceWithSheet(), 'd1')).toBe(false);
+    expect(isGoogleSheetDay(workspaceWithSheet(), 'd1')).toBe(true);
+    expect(isGoogleSheetDay(workspaceWithSheet('osm'), 'd1')).toBe(false);
   });
 
   it('모르는 일자·없는 일자는 거짓이다', () => {
     expect(isGoogleSheetDay(workspaceWithSheet('google'), 'nope')).toBe(false);
     expect(isGoogleSheetDay(workspaceWithSheet('google'), undefined)).toBe(false);
+  });
+
+  it('시트를 잃은 일자는 거짓이다 — 기본이 구글이어도', () => {
+    const workspace = workspaceWithSheet();
+    workspace.sheets = {};
+    expect(isGoogleSheetDay(workspace, 'd1')).toBe(false);
   });
 });
 

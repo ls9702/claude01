@@ -19,10 +19,13 @@
  *
  * ## 실패는 조용하다
  *
- * 키가 잘못됐든, 네트워크가 막혔든, 결과는 하나다: 약속이 거절되고 화면은
- * OSM으로 되돌아간다(`GoogleMapView` → `MapView`의 `onFail`). 구글의 인증 실패는
- * script의 `onerror`가 아니라 `window.gm_authFailure` 콜백으로 오므로 그쪽도
- * 받아 둔다.
+ * 네트워크가 막히면 약속이 거절되고 화면은 OSM으로 되돌아간다(`GoogleMapView` →
+ * `MapView`의 `onFail`).
+ *
+ * 키가 거절된 경우(잘못된 키·리퍼러 제한·결제 꺼짐)는 다르다: 스크립트는 멀쩡히
+ * 내려와 약속이 **이미 지켜진 뒤에** 구글이 `window.gm_authFailure`를 부르고, 그
+ * 자리에는 회색 오류 지도가 남는다. 그래서 거절은 약속이 아니라
+ * {@link onGoogleAuthFailure}로 알린다 — 지도를 띄운 화면은 전부 그것을 듣는다.
  */
 
 /** 구글 지도가 우리에게 돌려주는 좌표 — 메서드형과 값형이 둘 다 돌아다닌다. */
@@ -53,6 +56,8 @@ export interface GoogleMap {
    * (그때는 여행의 목적지가 중심을 대신한다).
    */
   getCenter?: () => GoogleLatLngLike | undefined | null;
+  /** 지도가 움직이는 것을 듣는다 — 「지도에서 선택」이 가운데 좌표를 따라간다. */
+  addListener: (name: string, handler: () => void) => { remove: () => void };
 }
 
 /** 우리가 쓰는 만큼의 `google.maps.Polyline`. */
@@ -166,6 +171,48 @@ const SCRIPT_PARAMS = 'v=weekly&language=ko&region=KR&libraries=marker,places&lo
 /** 이 창에서 진행 중이거나 끝난 로드. 두 번째 호출부터는 같은 약속을 나눠 쓴다. */
 let pending: Promise<GoogleMapsApi> | null = null;
 
+/**
+ * 구글이 이 창의 키를 거절했다.
+ *
+ * 되돌리지 않는다: 스크립트는 한 창에 한 번만 실리고 키는 그 주소에 박혀 있어,
+ * 새 키가 와도 다시 열기 전에는 같은 거절이다. 기억해 두지 않으면 시트를 옮길
+ * 때마다 회색 지도가 한 번씩 번쩍인다.
+ */
+let authFailed = false;
+
+/**
+ * 스크립트를 이만큼 기다린다. 지하철처럼 끊기지도 이어지지도 않는 연결에서는
+ * 오류조차 오지 않아, 기본 지도가 「불러오는 중」에 갇힌다.
+ */
+const PATIENCE_MS = 15_000;
+
+/**
+ * 기다리다 지친 화면만 물러난다. 싣던 스크립트는 그대로 두어서, 늦게라도 실리면
+ * 다음 지도가 바로 쓴다 — 새로 실으면 같은 스크립트가 두 번 들어온다.
+ */
+function withPatience(loading: Promise<GoogleMapsApi>): Promise<GoogleMapsApi> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('google maps is too slow')), PATIENCE_MS);
+    void loading.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/** 거절을 듣고 있는 화면들. */
+const authListeners = new Set<() => void>();
+
+function reportAuthFailure(): void {
+  authFailed = true;
+  for (const listener of [...authListeners]) listener();
+}
+
+/** 구글이 키를 거절하면 부른다. 돌려받은 함수로 그만 듣는다. */
+export function onGoogleAuthFailure(listener: () => void): () => void {
+  authListeners.add(listener);
+  return () => {
+    authListeners.delete(listener);
+  };
+}
+
 interface GoogleWindow {
   google?: { maps?: GoogleMapsApi };
   __tripBoardFakeGoogle?: { maps?: GoogleMapsApi };
@@ -201,11 +248,14 @@ export function loadGoogleMaps(apiKey: string): Promise<GoogleMapsApi> {
   const fake = fakeMaps();
   if (fake) return Promise.resolve(fake);
 
-  if (pending) return pending;
+  if (authFailed) return Promise.reject(new Error('google maps auth failure'));
+  if (pending) return withPatience(pending);
 
   const key = apiKey.trim();
   if (!key) return Promise.reject(new Error('no google maps key'));
   if (typeof document === 'undefined') return Promise.reject(new Error('no document'));
+
+  (window as unknown as GoogleWindow).gm_authFailure = reportAuthFailure;
 
   const already = realMaps();
   if (already) {
@@ -217,6 +267,7 @@ export function loadGoogleMaps(apiKey: string): Promise<GoogleMapsApi> {
     const scope = window as unknown as GoogleWindow;
 
     const settle = () => {
+      stopListening();
       const maps = realMaps();
       if (maps) resolve(maps);
       else fail(new Error('google maps loaded without a maps namespace'));
@@ -226,12 +277,15 @@ export function loadGoogleMaps(apiKey: string): Promise<GoogleMapsApi> {
       // 다음 마운트가 다시 시도할 수 있게 비운다 — 키가 아니라 네트워크가
       // 문제였다면 두 번째 시도는 성공할 수 있다.
       pending = null;
+      stopListening();
       reject(error);
     };
 
+    // 다 실리기도 전에 거절당했다면 기다리는 약속도 여기서 끝난다.
+    const stopListening = onGoogleAuthFailure(() =>
+      fail(new Error('google maps auth failure')),
+    );
     scope.__tripBoardGmapsReady = settle;
-    // 인증 실패(잘못된 키·리퍼러 거절)는 script의 onerror로 오지 않는다.
-    scope.gm_authFailure = () => fail(new Error('google maps auth failure'));
 
     const script = document.createElement('script');
     script.id = SCRIPT_ID;
@@ -246,7 +300,7 @@ export function loadGoogleMaps(apiKey: string): Promise<GoogleMapsApi> {
     document.head.appendChild(script);
   });
 
-  return pending;
+  return withPatience(pending);
 }
 
 /**
@@ -278,4 +332,6 @@ export async function googlePlacesLibrary(maps: GoogleMapsApi): Promise<GooglePl
 /** 테스트 전용 — 이 모듈의 한 창짜리 기억을 지운다. */
 export function resetGoogleLoaderForTests(): void {
   pending = null;
+  authFailed = false;
+  authListeners.clear();
 }

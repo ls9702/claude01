@@ -296,6 +296,22 @@ test('전체·일정 전체 범위에서는 한 번도 묻지 않는다', async 
   expect(await readRouteCalls(page)).toHaveLength(0);
 });
 
+test('전체 아이템에서도 한 날의 경로를 고른 순간에만, 그 날의 다리만 묻는다', async ({ page }) => {
+  await openWithGoogle(page);
+  await twoStopGoogleDay(page);
+
+  // 기본 화면(전체 아이템 + 경로 전체)도 구글 지도지만, 여는 것만으로는 묻지 않는다.
+  await page.getByTestId('tab-map').click();
+  await expect(page.getByTestId('map-scope-all')).toHaveAttribute('data-active', 'true');
+  await expect(page.getByTestId('google-map')).toHaveAttribute('data-route-count', '1');
+  expect(await readRouteCalls(page)).toHaveLength(0);
+
+  await page.getByTestId('map-route-day').first().click();
+  await expect(page.getByTestId('google-map')).toHaveAttribute('data-real-legs', '1');
+  await expect(page.getByTestId('map-scope-all')).toHaveAttribute('data-active', 'true');
+  expect(await readRouteCalls(page)).toHaveLength(1);
+});
+
 test('OSM 시트에서는 일자별로 봐도 묻지 않는다', async ({ page }) => {
   await openWithGoogle(page);
   await createTrip(page, '오사카 OSM 경로');

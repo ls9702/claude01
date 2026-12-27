@@ -86,12 +86,11 @@ export interface FlightLeg {
 /**
  * 이 시트의 지도를 무엇으로 그리는가 (M41).
  *
- * 값이 하나뿐인 것은 의도적이다: **없음이 곧 OSM**이고, 그것이 M3부터의 동작이자
- * 백엔드 없는 GitHub Pages에서도 늘 되는 유일한 선택지다. `'osm'`이라는 값을
- * 따로 두면 「없음」과 「명시적 OSM」이라는, 화면에서 구분되지 않는 두 상태가
- * 생긴다.
+ * **없음이 곧 구글**이고, 사람이 고른 OSM만 `'osm'`으로 적힌다. `'google'`은
+ * OSM이 기본이던 때에 고른 시트에 남아 있는 값이라 계속 읽는다. 판정은
+ * `map/sheetEngine.ts` 한 곳에서만 한다.
  */
-export type MapEngine = 'google';
+export type MapEngine = 'google' | 'osm';
 
 /** A timesheet: an ordered run of days, optionally bracketed by flights. */
 export interface Sheet {
@@ -103,7 +102,7 @@ export interface Sheet {
   outboundFlight?: FlightLeg;
   inboundFlight?: FlightLeg;
   /**
-   * 이 시트의 지도 엔진 (M41) — 없으면 OSM, `'google'`이면 구글 지도.
+   * 이 시트의 지도 엔진 (M41) — 없으면 구글 지도, `'osm'`이면 OSM.
    *
    * 시트마다 고르는 이유는 이것이 **비교의 축**이기 때문이다. 시트 복제(M40)가
    * 시나리오를 나란히 놓으라고 만든 기능이고, 「같은 일정을 구글 지도 위에서
@@ -112,10 +111,10 @@ export interface Sheet {
    *
    * 이 값은 **그리는 방법**일 뿐 데이터가 아니다 — 카드의 좌표도, 배치도, 05시
    * 창도 엔진과 무관하게 똑같다. 그래서 키가 없는 기기(구글 키를 못 받은
-   * GitHub Pages)에서는 이 필드가 붙은 시트도 조용히 OSM으로 그려진다. 지도가
-   * 안 뜨는 것보다 다른 지도가 뜨는 편이 언제나 낫다.
+   * GitHub Pages)에서는 구글 시트도 조용히 OSM으로 그려진다. 지도가 안 뜨는
+   * 것보다 다른 지도가 뜨는 편이 언제나 낫다.
    *
-   * Optional and additive — M41 이전에 저장된 시트에는 필드가 없고
+   * Optional and additive — 옛 시트에는 필드가 없고(그래서 구글로 보인다)
    * `schemaVersion`은 그대로 1이다.
    */
   mapEngine?: MapEngine;

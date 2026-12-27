@@ -332,7 +332,7 @@ async function scheduleCard(page: Page, title: string): Promise<void> {
   if (await fix.isVisible().catch(() => false)) await fix.click();
 }
 
-/** 지도 탭을 열고 「일정 전체」로 — 구글 시트가 구글로 그려지는 범위. */
+/** 지도 탭을 열고 「일정 전체」로. */
 async function openSheetScopedMap(page: Page): Promise<void> {
   await page.getByTestId('tab-map').click();
   await expect(page.getByTestId('view-map')).toBeVisible();
@@ -402,14 +402,14 @@ test('OSM 시트의 지도에는 맛집 토글이 아예 없다 — Leaflet 갈�
   await expect(page.getByTestId('gourmet-pin')).toHaveCount(0);
 });
 
-test('전체 아이템 범위(Leaflet)에도 토글이 없다', async ({ page }) => {
+test('토글은 범위를 가리지 않는다 — 전체 아이템에서도 구글 지도다', async ({ page }) => {
   await openWithGoogle(page);
   await openGoogleMap(page);
   await expect(page.getByTestId('gourmet-toggle')).toBeVisible();
 
   await page.getByTestId('map-scope-all').click();
-  await expect(page.getByTestId('google-map')).toHaveCount(0);
-  await expect(page.getByTestId('gourmet-toggle')).toHaveCount(0);
+  await expect(page.getByTestId('google-map')).toHaveCount(1);
+  await expect(page.getByTestId('gourmet-toggle')).toBeVisible();
 });
 
 /* ------------------------------------------------------------------ *

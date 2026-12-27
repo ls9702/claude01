@@ -1,20 +1,14 @@
 /**
- * 여행 사진 보관함 — 파일 이름과 갈래 (M46).
+ * 여행 사진 보관함 — 파일 이름과 갈래 (M46 · M64).
  *
- * The pure half of 📤 「사진 보관」: which files this button will accept, what
- * they will be called on the NAS, and how the result reads afterwards.
+ * 사진 보관의 순수한 절반: 무엇을 받는지, 어떤 이름이 되는지, 결과를 어떻게 말하는지.
+ * 여기서는 아무것도 줄이거나 다시 압축하지 않는다 — 카드 사진과 다른 점이 그것이다.
  *
- * Nothing here compresses, resizes or re-encodes anything, and that is the
- * whole difference between this feature and card photos. A card photo is
- * *content* — it is rendered in a 96px tile, synced to two devices and merged
- * forever, so `utils/photos` grinds it down to 500KB. A photo filed here is an
- * **original** on its way to a NAS folder to be kept. The bytes that left the
- * camera are the bytes that land on the disk.
- *
- * The server does its own validation of everything below and is the authority
- * (`server/archive.php`); this exists so the phone can say "그건 사진이 아니에요"
- * without spending a 40MB upload to find out.
+ * 판정의 주인은 서버(`server/archive.php`)다. 이쪽은 40MB를 올려 보기 전에 폰이
+ * 「사진이 아니에요」라고 말할 수 있게 하려고 있다.
  */
+
+import type { ArchiveStatus } from './archiveApi';
 
 /** Extensions the archive accepts. Videos are deliberately absent. */
 export const ARCHIVE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp'] as const;
@@ -35,7 +29,8 @@ export const isArchivableName = (name: string): boolean =>
   (ARCHIVE_EXTENSIONS as readonly string[]).includes(extensionOf(name));
 
 /**
- * The name a file will be filed under, or `null` when it is not a photo.
+ * The name a file will be filed under, or `null` when it is not a photo. 서버는 여기에
+ * 내용 해시를 덧붙인다 (`IMG_0001-1a2b3c4d5e6f.jpg`).
  *
  * Mirrors `safe_archive_name()` in `archive.php` rule for rule — directory
  * parts dropped, extension whitelisted, stem scrubbed to `[A-Za-z0-9._-]`, a
@@ -66,7 +61,7 @@ export type ArchiveOutcome = 'ok' | 'skipped' | 'failed';
 export interface ArchiveResult {
   name: string;
   outcome: ArchiveOutcome;
-  /** Where it landed (`folder/file.jpg`) or why it did not. */
+  /** 어떻게 됐는가 — 「보관됨」, 또는 안 된 이유. */
   detail: string;
 }
 
@@ -89,4 +84,18 @@ export function summarizeArchive(results: readonly ArchiveResult[]): string {
   if (failed > 0) parts.push(`${failed}장 실패`);
   if (skipped > 0) parts.push(`${skipped}장은 사진이 아니라 건너뛰었어요`);
   return parts.length > 0 ? parts.join(' · ') : '보관한 사진이 없어요';
+}
+
+/**
+ * 「서버에 12장 · NAS로 옮겨짐 340장」 — 원본이 지금 어디에 있는가 (M64).
+ *
+ * NAS 쪽 작업이 한 번도 다녀가지 않았으면 NAS 이야기를 꺼내지 않는다. 아직 연결하지
+ * 않은 서버에서 「0장 옮겨짐」은 고장처럼 읽힌다.
+ */
+export function describeArchive(status: ArchiveStatus): string {
+  if (status.checkedAt === null) {
+    return status.waiting > 0 ? `서버에 ${status.waiting}장 보관됨` : '아직 보관한 원본이 없어요';
+  }
+  const moved = `NAS로 옮겨짐 ${status.moved}장`;
+  return status.waiting > 0 ? `서버에 ${status.waiting}장 보관됨 · ${moved}` : moved;
 }

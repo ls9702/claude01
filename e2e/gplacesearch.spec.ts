@@ -160,7 +160,7 @@ test('키가 있으면 구글에게 먼저 묻고, 그 좌표를 그대로 카�
 
   // 지도 탭에 그 자리로 핀이 선다 — 저장까지 이어졌다는 뜻이다.
   await page.getByTestId('tab-map').click();
-  await expect(page.getByTestId('map-marker')).toHaveCount(1);
+  await expect(page.getByTestId('gmap-marker')).toHaveCount(1);
 });
 
 test('여행 목적지가 있으면 그 좌표로 검색을 기울인다', async ({ page }) => {

@@ -20,7 +20,7 @@
 | 비밀값 | `config/config.php`(`SITES`의 코드 · `ADMIN_TOKEN` · `ANTHROPIC_API_KEY`). git에도 zip에도 없다 |
 | 누구나 보는 설정 | `config/bootstrap-config.json`(`requireCode` · `aiEnabled` · `googleMapsKey`) — 비밀값 금지 |
 | 데이터 | `data/sessions/<id>/{data.json, data.backup.0~4.json, daily/, photos/, chats/<사람>/<대화>.json, session.json, profiles.json, notice.json, archive-settings.json, ai-rate.json}` |
-| 사진 보관함 | `archive/<관리자가 정한 폴더>/<원본명>` — 압축·리사이즈 없음 |
+| 사진 보관함 | `archive/<관리자가 정한 폴더>/<여행 id>/<이름>-<해시>.<확장자>` — 압축·리사이즈 없음. NAS가 가져가고, 확인된 원본은 3일 뒤 서버에서 지워진다. 약속은 `docs/archive-contract.md` |
 | 배포 | zip을 풀고 `docker compose -f deploy/pi/compose.yaml up -d --build` |
 
 **서버를 PHP로 둔 이유(M56에서 재 봤다).** Node·Caddy+fpm·FrankenPHP와 같은 조건으로 비교했다. 느렸던 것은 PHP가 아니라 Apache의 KeepAlive 설정이었고, 끄고 나니 넷의 첫 화면 속도가 모두 0.1초 안쪽이다. Node는 동시에 흐르는 답이 수십 개일 때 유리한데 쓰는 사람이 둘이다. 반대로 다시 쓰면 `data.php`의 잠금·409·백업·`{}` 보존 같은 약속을 옮기다 잃을 위험이 있다. 옮길 일이 생기면 `server/tests/server_test.py`의 `Saving`부터 통과시킬 것.
@@ -55,11 +55,11 @@ docs/                    ← local-dev.md(PC에서 작업)·deploy-pi.md(설치�
 2. **Playwright 1.56.1 고정** — 기대값이 이 버전의 크로미움에서 잰 것이라 올리지 않는다. 내 PC에서는 `npx playwright install chromium`으로 맞는 브라우저를 받는다. 클라우드 세션에는 이미 깔려 있으므로 받지 말고 `launchOptions.executablePath`를 `/opt/pw-browsers/chromium`으로 준 임시 설정으로 돌린다.
 3. **하루 경계는 05시** (`timeline/dayWindow.ts`): 새벽(00~05시) 엔트리는 전날 창에 표시·집계. 일자 단위 UI는 반드시 windowed 트윈(daySpendWindowed 등) 사용, 달력 트윈은 결산/여행 범위용.
 4. 병합은 엔티티 LWW + 톰스톤(30일 TTL) + 정렬배열 재조정 (`sync/merge.ts`). 사진 바이트는 워크스페이스 JSON 밖(별도 idb + image.php).
-5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1664 / e2e 344 / 서버 68** (M61 — `people.spec` 2건, `rosterOf` 5건, 일행 시험 1건. 그 전 M60이 1658/342/67 — `tripSubset.test` 4건, `access`·`safety.spec` 3건, 옮기기 시험 3건. 그 전 M59가 1654/339/64 — `ux.spec` 7건. 그 전 M55가 1632/316 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
+5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1683 / e2e 363 / 서버 74** (1.0. 그 전 M61이 1664/344/68. 그 전 M60이 1658/342/67 — `tripSubset.test` 4건, `access`·`safety.spec` 3건, 옮기기 시험 3건. 그 전 M59가 1654/339/64 — `ux.spec` 7건. 그 전 M55가 1632/316 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
 6. 테스트ID·문구는 추가만(기존 것 변경 시 해당 스펙 최소 수정 + 커밋 메시지에 기록). 드래그 e2e는 스텝 이동+`--repeat-each` 재확인.
 7. 커밋은 마일스톤 단위, 브랜치 `claude/mobile-macbook-session-sync-xs40tt`, PR 안 만듦. 모델명·세션 링크 외 AI 흔적을 저장소에 남기지 않음(커밋 트레일러는 기존 형식 유지).
-8. 사용자 워크플로우 선호: **블록 단위로 Opus 서브에이전트에 위임**, 메인 세션이 검증·커밋. 큰 변경엔 적대적 검수 패스 추가. 완료 시 배포용 zip 패키지 제공(`npm run build && npm run pack -- v36`).
-9. **매 배포(zip)마다 `src/patchNotes.ts` 맨 앞에 그 회차의 사용자 언어 변경사항을 추가한다 — NEW 배지가 그 id로 뜬다.**
+8. 사용자 워크플로우 선호: **블록 단위로 Opus 서브에이전트에 위임**, 메인 세션이 검증·커밋. 큰 변경엔 적대적 검수 패스 추가. 완료 시 배포용 zip 패키지 제공(`npm run build && npm run pack`).
+9. **매 배포(zip)마다 버전을 올린다.** 1.0부터 정식 버전이다. 화면 전체가 바뀌는 큰 변경은 `2.0`, 나머지는 `1.1`처럼 뒷자리. `src/patchNotes.ts` 맨 앞에 그 버전을 id로 한 회차를 사용자 언어로 추가하고 `package.json`의 `version`을 맞춘다(어긋나면 시험과 `pack`이 막는다). `v1`~`v31`은 베타 때의 안쪽 번호다.
 
 ## 5. 마일스톤 이력 (요약)
 
@@ -731,6 +731,41 @@ Shift+클릭이 있고, 팝오버를 띄우면 그 다음 클릭이 팝오버 �
 저장하면 그 여행의 이름이 지워졌다. 저장한 기기는 `applyProfiles`로 바로 바뀐다 — `pollOnce`는 저장이
 밀려 있으면 조용히 건너뛴다. `MAX_CONFLICT_RETRIES`는 자리 수에 맞춰 8이다.
 
+### M63 — 기본 지도가 구글로 (2026-12-27)
+
+**`Sheet.mapEngine`이 없으면 구글이다.** 전에는 없으면 OSM이었다. 판정은 `map/sheetEngine.ts`의 `sheetEngine`
+하나만 하고, 새로 적는 값은 `'osm'`뿐이다(옛 `'google'`도 읽는다). 지도 탭은 「표시」 범위와 상관없이 보고 있는
+일정표의 엔진을 따른다. 카드의 「지도에서 선택」과 「위치 확인」은 `SmallMap`이 그린다.
+
+**구글을 못 띄우면 언제나 OSM으로 물러난다.** 키가 없을 때, 스크립트가 막혔을 때, 15초가 지나도 답이 없을 때,
+그리고 구글이 키를 거절했을 때다. 거절은 지도가 다 뜬 **뒤에** `gm_authFailure`로 온다. 이 함수의 이름과
+동작은 공식 문서로 다시 확인하지 못했다(이 환경에서 막혀 있다).
+
+**위치 확인 창은 카드마다 한 번만 묻는다**(`placeFixQueue`의 `firstAsk`, 기기별). 거의 모든 일정표가 구글이
+되면서 배치할 때마다 유료 검색이 나가고 같은 질문이 되풀이될 자리였다.
+
+### M64 — 원본은 NAS로 (2026-12-27)
+
+서버의 SD카드는 원본을 잠시 받아 두는 곳이고 마지막 보관 장소는 NAS다. **앱에는 NAS로 보내는 코드가
+없고, 넣지도 않는다.** 폴더, 이름, 두 메모 파일(`_trip.json`, `_nas.json`)은 앱과 NAS 쪽 작업이 함께 지키는
+약속이라 `docs/archive-contract.md`부터 고친다.
+
+**이름에 내용 해시가 들어간다.** 서버에서 지워진 `IMG_0001.jpg`의 이름이 비었다고 다시 쓰이면 새 사진이
+NAS의 옛 사진을 덮는다. 앱은 원본을 지우지 않고, 여행을 지워도 원본은 남는다.
+
+숫자로만 된 세션 이름은 PHP 배열 키에서 정수가 되어 관리자 화면이 500을 냈다. 폴더 이름을 배열 키로 쓰면
+꺼낼 때 `(string)`을 붙인다.
+
+### 1.0 — 정식 버전 (2026-12-27)
+
+버전은 `PATCH_NOTES[0].id` 하나가 정하고 나머지가 따른다(§4-9).
+
+**웹 검색은 모델이 직접 부른다**(`allowed_callers: direct`). 기본값인 코드로 걸러 읽기는 실제 서버에서 출처가
+빈 채로 왔다. 문서에는 그럴 때 출처가 어떻게 되는지 적혀 있지 않다.
+
+**일본에서 `TRANSIT`은 빈 답 대신 전 구간 도보를 주기도 한다.** `routeLeg`은 받은 거리와 시간의 속도로
+가른다. `routes.legs.steps.travelMode`를 물으면 정확하지만 요금 등급이 오르는지 확인하지 못했다.
+
 ## 6. 보류/백로그 (토론·검수에서 합의된 순서)
 
 1. 시트 복제 (M7 토론 합의, 다음 1순위)
@@ -751,8 +786,9 @@ Shift+클릭이 있고, 팝오버를 띄우면 그 다음 클릭이 팝오버 �
 11. 640~767px(폴더블 펼침 등)에서는 일정 헤더의 AI 두 개가 물러난다 — 그 대역은 버튼마다
     이름이 붙어(`sm`) 필요 폭이 768px이기 때문(M51의 실측 표). 이름을 좁은 대역에서만
     접는 세 번째 단계를 두면 되돌릴 수 있으나, 실기기가 드물어 미룬다.
-12. 데스크톱 상시 가로 스크롤바(M50-fix ⑪)는 컨테이너 헤드리스 크로미움이 스크롤바를
-    렌더하지 않아 여전히 실기 확인이 필요하다.
+12. 시험용 크로미움은 스크롤바를 그리지 않는다. 막대의 개수나 두께를 볼 때는
+    `chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })`로 따로 띄워 잰다 — 보드의 막대가
+    두 줄로 보이던 것(1.0에서 고침)을 e2e가 잡지 못한 이유다.
 13. ~~M52b — 드로우 다음 회차~~ **끝났다 (2026-09-05)**: 배경 이미지·카드 연결·PNG
     내보내기 셋 다. 용량 상수는 여전히 `src/draw/limits.ts`의 `DRAW_WARN_BYTES`
     **한 줄**(8MB, 서버 10MB 벽의 80%)이다. 남은 것은 아래 15·16번이다.

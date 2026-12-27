@@ -10,14 +10,16 @@ import { installFakeGoogle, type FakeGoogleState, type FakePlace } from './fake-
  *
  * 이 스펙이 못박는 것:
  *
- * 1. 키가 있는 기기에서만 시트 마법사·복제가 지도를 묻는다.
- * 2. 구글 시트를 「일정 전체」로 보면 구글 지도가 서고, 핀·동선·필터가 OSM 지도와
- *    같은 계산에서 나온다.
- * 3. 키가 없거나 구글을 못 불러오면 **조용히 OSM으로** 돌아간다 — 안내 한 줄과
- *    함께. (그리고 기존 지도 스펙 전부가 손대지 않은 채로 계속 통과한다.)
+ * 1. 키가 있는 기기에서만 시트 마법사·복제가 지도를 묻고, 기본은 구글이다.
+ * 2. 구글 시트를 보면 구글 지도가 서고, 핀·동선·필터가 OSM 지도와 같은 계산에서
+ *    나온다. 범위(「전체 아이템」·「일정 전체」…)는 엔진을 바꾸지 않는다.
+ * 3. 키가 없거나 구글을 못 불러오면 OSM으로 돌아간다. 못 불러왔을 때는 한 줄로
+ *    말하고, 키가 없을 때는 말없이 돌아간다.
  * 4. 구글 시트에 카드를 놓으면 위치를 한 번 되묻고, 「보정」은 카드를 옮기고
  *    「그대로 두기」는 아무것도 하지 않는다. 결과가 없으면 묻지도 않는다.
  * 5. 390px에서 그 팝업이 스크롤 없이 들어간다.
+ *
+ * 아무것도 고르지 않은 사람의 화면(기본 지도)은 `gmapdefault.spec`이 지킨다.
  */
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -226,7 +228,7 @@ async function waitForEntryPersisted(page: Page): Promise<void> {
     .toBeGreaterThan(0);
 }
 
-/** 지도 탭을 열고 「일정 전체」로 — 구글 시트가 구글로 그려지는 범위. */
+/** 지도 탭을 열고 「일정 전체」로. */
 async function openSheetScopedMap(page: Page): Promise<void> {
   await page.getByTestId('tab-map').click();
   await expect(page.getByTestId('view-map')).toBeVisible();
@@ -248,7 +250,10 @@ test('구글 키가 있으면 시트 마법사가 지도를 묻는다', async ({
 
   const segment = page.getByTestId('wizard-engine');
   await expect(segment).toBeVisible();
-  // 기본은 언제나 OSM — 아무것도 고르지 않은 사람이 얻는 것은 지금까지의 지도다.
+  // 기본은 구글이고, 앞에 선다.
+  await expect(segment).toHaveAttribute('data-engine', 'google');
+  await expect(segment.locator('button').first()).toHaveText('구글 지도');
+  await page.getByTestId('wizard-engine-osm').click();
   await expect(segment).toHaveAttribute('data-engine', 'osm');
   await page.getByTestId('wizard-engine-google').click();
   await expect(segment).toHaveAttribute('data-engine', 'google');
@@ -346,7 +351,7 @@ test('구글 핀을 누르면 카드 팝업이 열리고 보드로 넘어간다'
   await expect(page.getByTestId('card-form')).toBeVisible();
 });
 
-test('전체 아이템 범위와 OSM 시트는 지금까지 그대로 Leaflet이다', async ({ page }) => {
+test('범위를 옮겨도 엔진은 그대로다 — 구글 시트는 구글, OSM 시트는 Leaflet', async ({ page }) => {
   await openWithGoogle(page);
   await createTrip(page, '오사카 구글');
   await addLocatedCard(page, 2, '이치란', CARD_POINT);
@@ -356,25 +361,33 @@ test('전체 아이템 범위와 OSM 시트는 지금까지 그대로 Leaflet이
 
   await page.getByTestId('tab-map').click();
   await expect(page.getByTestId('view-map')).toBeVisible();
-  // 기본 범위(전체 아이템)는 여행 전체의 화면이라 시트의 엔진을 따르지 않는다.
+  // 기본 범위(전체 아이템)에서 이미 구글이다.
   await expect(page.getByTestId('map-scope-all')).toHaveAttribute('data-active', 'true');
-  await expect(page.getByTestId('google-map')).toHaveCount(0);
-  await expect(page.getByTestId('map-marker')).toHaveCount(1);
+  await expect(page.getByTestId('google-map')).toHaveCount(1);
+  await expect(page.getByTestId('gmap-marker')).toHaveCount(1);
+  await expect(page.getByTestId('map-marker')).toHaveCount(0);
   await expect(page.getByTestId('map-google-fallback')).toHaveCount(0);
 
-  // 일정 전체로 옮기면 구글, 다시 전체 아이템으로 오면 Leaflet.
   await page.getByTestId('map-scope-sheet').click();
   await expect(page.getByTestId('google-map')).toHaveCount(1);
   await page.getByTestId('map-scope-all').click();
+  await expect(page.getByTestId('google-map')).toHaveCount(1);
+
+  // 지도를 바꾸는 것은 범위가 아니라 일정표다 — OSM 시트로 옮기면 Leaflet.
+  await createSheet(page, 'osm');
+  await page.getByTestId('tab-map').click();
+  await expect(page.getByTestId('map-scope-all')).toHaveAttribute('data-active', 'true');
   await expect(page.getByTestId('google-map')).toHaveCount(0);
   await expect(page.getByTestId('map-marker')).toHaveCount(1);
+  await page.getByTestId('map-scope-sheet').click();
+  await expect(page.getByTestId('google-map')).toHaveCount(0);
 });
 
 /* ------------------------------------------------------------------ *
  * 3. 키가 없거나 구글이 안 뜨면 조용히 OSM
  * ------------------------------------------------------------------ */
 
-test('키가 사라진 기기에서는 구글 시트도 OSM으로 보이고 한 줄로 말한다', async ({ page }) => {
+test('키가 사라진 기기에서는 구글 시트도 말없이 OSM으로 보인다', async ({ page }) => {
   await openWithGoogle(page);
   await createTrip(page, '오사카 구글');
   await addLocatedCard(page, 2, '이치란', CARD_POINT);
@@ -391,10 +404,10 @@ test('키가 사라진 기기에서는 구글 시트도 OSM으로 보이고 한 
 
   await openSheetScopedMap(page);
   await expect(page.getByTestId('google-map')).toHaveCount(0);
-  const note = page.getByTestId('map-google-fallback');
-  await expect(note).toHaveText('구글 지도 키가 없어 OSM으로 보여요');
-  await expect(note).toHaveAttribute('data-reason', 'no-key');
   await expect(page.getByTestId('map-marker')).toHaveCount(1);
+  // 구글은 기본이라 시트에 적혀 있지 않다 — 기본값까지 말하면 키 없는 기기의 모든
+  // 지도에 같은 줄이 붙는다. 적혀 있는 시트의 안내는 `gmapdefault.spec`에 있다.
+  await expect(page.getByTestId('map-google-fallback')).toHaveCount(0);
 });
 
 test('구글을 못 불러오면 같은 자리에서 OSM으로 되돌아간다', async ({ page }) => {
@@ -541,6 +554,12 @@ test('그대로 두기를 누르면 카드는 원래 자리에 남는다', async
   await expect(page.getByTestId('place-fix-dialog')).toBeVisible();
   await page.getByTestId('place-fix-keep').click();
   await expect(page.getByTestId('place-fix-dialog')).toHaveCount(0);
+
+  // 한 번 답한 카드는 또 놓아도 묻지 않는다 — 구글에 다시 묻지도 않는다.
+  const asked = (await readFake(page)).searches.length;
+  await scheduleCard(page, '이치란');
+  await expect(page.getByTestId('place-fix-dialog')).toHaveCount(0);
+  expect((await readFake(page)).searches).toHaveLength(asked);
 
   const point = await readCardPoint(page, '이치란');
   expect(Number(point.lat)).toBeCloseTo(CARD_POINT.lat, 5);

@@ -181,6 +181,8 @@ function list_sessions(string $dataDir, string $active, array $sites = []): arra
 
     $out = [];
     foreach (array_keys($ids) as $id) {
+        // PHP는 숫자로만 된 배열 키를 정수로 바꾼다 — 세션 이름은 언제나 글자다.
+        $id   = (string) $id;
         $dir  = $dataDir . '/sessions/' . $id;
         $meta = read_json_file($dir . '/session.json');
         $label = isset($meta['label']) && is_string($meta['label']) ? $meta['label'] : '';
@@ -206,12 +208,19 @@ function list_sessions(string $dataDir, string $active, array $sites = []): arra
 /** The archive destination, as the admin screen needs to show it. */
 function archive_state(string $scopeDir, string $archiveDir): array
 {
-    $settings = read_json_file($scopeDir . '/archive-settings.json');
-    $folder = $settings['folder'] ?? '';
-    if (!is_string($folder) || preg_match(FOLDER_PATTERN, $folder) !== 1) {
-        $folder = '';
+    $folder = tb_archive_folder($scopeDir);
+    $sum    = ['bytes' => 0, 'count' => 0, 'waiting' => 0, 'moved' => 0];
+    $checks = [];
+    // 원본은 여행마다 한 폴더 아래에 있다 (M64).
+    foreach ($folder === '' ? [] : (glob("{$archiveDir}/{$folder}/*", GLOB_ONLYDIR) ?: []) as $dir) {
+        $tally = tb_archive_tally($dir);
+        foreach ($sum as $key => $value) {
+            $sum[$key] = $value + $tally[$key];
+        }
+        if ($tally['checkedAt'] !== null) {
+            $checks[] = $tally['checkedAt'];
+        }
     }
-    $size = $folder === '' ? ['bytes' => 0, 'count' => 0] : dir_bytes($archiveDir . '/' . $folder);
 
     return [
         'folder'     => $folder,
@@ -220,13 +229,13 @@ function archive_state(string $scopeDir, string $archiveDir): array
         // making the client reason about two strings it cannot verify.
         'ready'      => $archiveDir !== '' && $folder !== '' && is_dir($archiveDir),
         'baseExists' => $archiveDir !== '' && is_dir($archiveDir),
-        'bytes'      => $size['bytes'],
-        'count'      => $size['count'],
-    ];
+        // NAS 작업이 마지막으로 다녀간 때. 한 번도 없었으면 `null`.
+        'checkedAt'  => $checks === [] ? null : max($checks),
+    ] + $sum;
 }
 
 /**
- * The NAS's own free space (M47), cached for a minute.
+ * The server's own free space (M47), cached for a minute.
  *
  * `disk_free_space` is cheap, but the walk that produces the per-session sizes
  * above is not once a trip has a thousand photos in it, and this screen is

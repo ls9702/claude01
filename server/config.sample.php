@@ -82,16 +82,23 @@ return [
      * 여행 사진 보관함 (M46) — where 📤 「사진 보관」 files its originals.
      *
      * A base path, and only a base path. The 관리자 screen chooses the single
-     * subfolder under it (`2026-11-osaka` and the like); nothing the browser
-     * sends can escape this directory. 라즈베리 파이에서는 `/srv/trip-board/archive`가
-     * 이 자리에 붙는다. 원본은 PC나 NAS가 **가져가는** 방향으로 옮긴다 — 파이에
-     * NAS를 마운트하지 않는다(docs/deploy-pi.md).
+     * subfolder under it (`2026-11-osaka` and the like), and each trip gets its
+     * own folder inside that; nothing the browser sends can escape this
+     * directory. 라즈베리 파이에서는 `/srv/trip-board/archive`가 이 자리에 붙는다.
+     * 원본은 NAS가 **가져가고**, 다 받은 것은 며칠 뒤 여기서 지운다 — 파이에 NAS를
+     * 마운트하지 않는다. 맞춘 약속은 docs/archive-contract.md.
      *
      * The web user has to be able to write here. Leave it empty and the
      * 사진 보관 button says the archive is not set up yet; everything else in
      * the app is unaffected.
      */
     'ARCHIVE_DIR' => '/archive',
+
+    /**
+     * 원본 보관이 늘 비워 두는 자리(MB). 여행 데이터도 같은 저장 장치에 있어서,
+     * 이보다 적게 남으면 원본 업로드를 거절한다.
+     */
+    // 'ARCHIVE_KEEP_FREE_MB' => 1024,
 
     /**
      * AI 도우미의 키 (M58부터 Claude) — 추천, 장소 찾기, 대화가 쓴다.

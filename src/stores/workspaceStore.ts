@@ -13,6 +13,7 @@ import {
   type FlightLeg,
   type GeoPoint,
   type Id,
+  type MapEngine,
   type MemoMessage,
   type Millis,
   type Sheet,
@@ -33,6 +34,7 @@ import {
 import { clampPageTitle, copyPageTitle, nextPageTitle } from '../draw/pages';
 import { clampOpacity } from '../draw/tools';
 import { getActiveProfileId } from '../profile/profile';
+import { engineToStore } from '../map/sheetEngine';
 import { newId } from '../utils/ids';
 import { copySheetName } from '../utils/sheetName';
 import { clampEntry, clampMove, snapMin } from '../utils/time';
@@ -85,15 +87,6 @@ export type CardPatch = Partial<
  * 적는 것이 유일한 쓰임이라, 별도의 뮤테이션을 세우지 않고 이 패치에 얹었다.
  */
 export type SheetPatch = Partial<Pick<Sheet, 'name' | 'mapEngine'>>;
-
-/**
- * 사람이 고른 지도 (M41) — 모델의 {@link Sheet.mapEngine}과 달리 **두 값**이다.
- *
- * 저장에는 「없음 = OSM」이면 충분하지만, 고르는 자리에서는 OSM도 하나의 선택
- * 이어야 한다: 복제 대화상자가 「구글이 아님」을 말할 방법이 없으면, 구글 시트를
- * OSM 사본으로 베끼는 길이 사라진다.
- */
-export type SheetEngineChoice = 'osm' | 'google';
 
 /** Fields of a {@link Day} that callers may change. */
 export type DayPatch = Partial<Pick<Day, 'date' | 'label'>>;
@@ -816,12 +809,11 @@ export interface WorkspaceState {
    *
    * 새 시트 id를 돌려준다. 모르는 id·주인 없는 시트면 `null`.
    *
-   * `engine`(M41)은 사본이 어느 지도로 그려질지다. **주지 않으면 원본을 따른다**
-   * — 복제의 뜻이 그것이고, M40의 호출부(구글 키가 없는 기기)는 지금도 인자
-   * 없이 부른다. `'osm'`은 「구글 아님」을 명시적으로 고르는 값이라 필드를
-   * 아예 심지 않고, `'google'`만 필드를 남긴다 ({@link Sheet.mapEngine}).
+   * `engine`(M41)은 사본이 어느 지도로 그려질지다. **주지 않으면 원본에 적힌
+   * 값을 그대로 이어받는다** — 구글 키가 없는 기기는 물을 수 없으므로 인자 없이
+   * 부른다. 고르면 `'osm'`만 필드로 남고, 구글은 기본이라 적지 않는다.
    */
-  duplicateSheet: (sheetId: Id, engine?: SheetEngineChoice) => Id | null;
+  duplicateSheet: (sheetId: Id, engine?: MapEngine) => Id | null;
 
   /* --- 시트 마법사 — M2b -------------------------------------------- */
 
@@ -1800,17 +1792,15 @@ export const useWorkspaceStore = create<WorkspaceState>()(
               .map((id) => draft.sheets[id]?.name)
               .filter((name): name is string => typeof name === 'string');
 
+            // 안 고르면 원본에 적힌 값을 그대로 이어받는다 (M41).
+            const mapEngine = engine === undefined ? source.mapEngine : engineToStore(engine);
+
             draft.sheets[copyId] = {
               id: copyId,
               tripId: source.tripId,
               name: copySheetName(source.name, siblingNames),
               dayOrder,
-              // 안 고르면 원본을 따라간다 (M41). 「구글로」를 고른 사본만 필드를
-              // 이고 서고, 「OSM으로」는 필드가 없는 모양 — 즉 M41 이전의 시트와
-              // 완전히 같은 모양 — 으로 태어난다.
-              ...((engine ?? (source.mapEngine === 'google' ? 'google' : 'osm')) === 'google'
-                ? { mapEngine: 'google' as const }
-                : {}),
+              ...(mapEngine ? { mapEngine } : {}),
               // 얕은 복사로는 두 시트가 한 다리를 같이 들게 된다 — 한쪽
               // 항공편을 고치면 다른 쪽 미리보기까지 바뀐다.
               ...(source.outboundFlight ? { outboundFlight: { ...source.outboundFlight } } : {}),

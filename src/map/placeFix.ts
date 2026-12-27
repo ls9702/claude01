@@ -23,6 +23,7 @@
  */
 
 import { formatDistanceKm, haversineKm } from '../timeline/route';
+import { sheetEngine } from './sheetEngine';
 import type { GeoPoint, Id, Workspace } from '../types/models';
 
 /** 이보다 가까우면 묻지 않는다 — 같은 건물의 다른 문일 뿐이다. */
@@ -107,7 +108,9 @@ export const PLACE_FIX_WARNING = '보정하면 이 카드의 위치가 바뀌어
 export function isGoogleSheetDay(workspace: Workspace, dayId: Id | undefined): boolean {
   const day = dayId ? workspace.days[dayId] : undefined;
   if (!day) return false;
-  return workspace.sheets[day.sheetId]?.mapEngine === 'google';
+  const sheet = workspace.sheets[day.sheetId];
+  // 주인 없는 일자까지 「기본은 구글」로 읽으면 안 된다 — 볼 지도가 없는 일자다.
+  return sheet !== undefined && sheetEngine(sheet) === 'google';
 }
 
 /**

@@ -490,3 +490,16 @@ textarea {
     }
   }
 }
+
+/* 보드에는 화면 아래에 달라붙는 대리 막대(`StickyHScrollbar`)가 따로 선다. 카드가
+   적어 보드 끝이 화면 안에 들어오면 진짜 막대가 그 바로 위에 겹쳐 두 줄로 보였다.
+   대리가 서는 폭(`lg`)에서는 진짜 쪽을 감춘다. */
+@media (min-width: 64rem) {
+  [data-testid='board-scroller'] {
+    scrollbar-width: none;
+  }
+
+  [data-testid='board-scroller']::-webkit-scrollbar {
+    display: none;
+  }
+}

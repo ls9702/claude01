@@ -23,6 +23,7 @@ import {
 } from '../../sync/exportImport';
 import { useProfileDef, useProfileDefs, useProfileStore } from '../../profile/profile';
 import { formatBytes, photoUsage } from '../../utils/photos';
+import { LATEST_PATCH_ID } from '../../patchNotes';
 import { formatStamp } from '../../utils/time';
 import { copyText } from '../../utils/clipboard';
 import {
@@ -840,6 +841,9 @@ export default function SyncSettingsSheet({ onClose }: { onClose: () => void }) 
                 </a>
               </Fragment>
             ))}
+          </p>
+          <p data-testid="app-version" className="mt-1 text-micro font-normal tabular-nums text-ink-faint">
+            Trip Board {LATEST_PATCH_ID}
           </p>
         </div>
       </div>

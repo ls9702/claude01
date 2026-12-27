@@ -7,6 +7,7 @@ import Icon from '../common/Icon';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../common/formStyles';
 import MapModal from './MapModal';
 import MapReady from './MapReady';
+import SmallMap from './SmallMap';
 import { DESTINATION_ZOOM, OsmTiles, SEOUL_CENTER, SEOUL_ZOOM } from './mapBase';
 
 interface PinPickerProps {
@@ -119,16 +120,25 @@ export default function PinPicker({ initial, fallback, onPick, onClose }: PinPic
         data-ready={size.x > 0 && size.y > 0}
         className="absolute inset-0 isolate"
       >
-        <MapContainer
-          center={start}
+        <SmallMap
+          center={center}
           zoom={startZoom}
-          scrollWheelZoom
-          className="h-full w-full"
+          gestures="greedy"
+          onCenter={onMove}
+          onSize={onSize}
         >
-          <OsmTiles />
-          <MapReady onSize={onSize} />
-          <CenterProbe onMove={onMove} />
-        </MapContainer>
+          <MapContainer
+            // 구글이 뒤늦게 물러났다면 사람이 옮겨 둔 자리에서 이어진다.
+            center={[center.lat, center.lng]}
+            zoom={startZoom}
+            scrollWheelZoom
+            className="h-full w-full"
+          >
+            <OsmTiles />
+            <MapReady onSize={onSize} />
+            <CenterProbe onMove={onMove} />
+          </MapContainer>
+        </SmallMap>
 
         {/* The pin never moves; the map does. */}
         <div

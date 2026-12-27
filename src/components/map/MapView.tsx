@@ -12,6 +12,7 @@ import {
 } from '../../map/filter';
 import { MY_LOCATION_HEX, geoOn, useMyLocation, type GeoFix } from '../../map/geolocate';
 import { useGoogleMapsKey } from '../../map/gmapsKey';
+import { choseGoogle, sheetEngine } from '../../map/sheetEngine';
 import { loadMapFilter, saveMapFilter } from '../../stores/mapFilterPref';
 import { loadRouteChoice, saveRouteChoice, storedDayId } from '../../stores/mapRoutePref';
 import { useUiStore } from '../../stores/uiStore';
@@ -429,10 +430,10 @@ export default function MapView() {
    * 위치」는 같은 버튼, 같은 파란 점, 같은 안내 한 줄이다.
    */
   const myLocation = useMyLocation();
-  /** 이 기기가 구글 지도를 쓸 수 있는가 (M41) — 없으면 지금까지 그대로 OSM. */
+  /** 이 기기가 구글 지도를 쓸 수 있는가 (M41) — 없으면 OSM으로 그린다. */
   const googleKey = useGoogleMapsKey();
   /**
-   * 구글 스크립트를 못 불러왔다 (잘못된 키·차단·오프라인).
+   * 구글 지도를 못 띄웠다 (거절된 키·차단·오프라인).
    *
    * 한 번 실패하면 이 여행을 보는 동안은 OSM으로 그린다 — 실패한 로더를 매
    * 렌더마다 다시 부르면 화면이 깜빡이기만 한다. 키가 바뀌면(부트스트랩이 새
@@ -440,7 +441,7 @@ export default function MapView() {
    *
    * M50 — **시트(엔진)를 옮겨도** 다시 시도한다 (헌터B 의심1).
    *
-   * 전에는 키가 바뀔 때만 풀렸다. 지하철에서 구글 시트를 한 번 열었다가
+   * 전에는 키가 바뀔 때만 풀렸다. 지하철에서 지도를 한 번 열었다가
    * 스크립트를 못 받으면, 그 뒤로는 지상에 올라와 다른 시트를 들렀다 돌아와도
    * 이 화면이 살아 있는 한 영원히 OSM이었다 — 사람이 할 수 있는 일은 앱을
    * 껐다 켜는 것뿐이었고, 그게 필요하다는 안내도 없었다. 시트를 옮기는 것은
@@ -468,10 +469,6 @@ export default function MapView() {
   /** 경로 controls: which sheet is being read, and what is drawn from it. */
   const [routeSheetId, setRouteSheetId] = useState<Id | undefined>(undefined);
   const [selection, setSelection] = useState<RouteSelection>({ kind: 'off' });
-
-  // 구글 재시도의 두 계기 (M50) — 키가 바뀌었거나, 보는 시트가 바뀌었거나.
-  // 자세한 이유는 위 `googleFailed` 선언에 적어 두었다.
-  useEffect(() => setGoogleFailed(false), [googleKey, routeSheetId]);
 
   const scopeStrip = useStripFade(scope);
   const routeStrip = useStripFade(selection.kind === 'day' ? selection.dayId : selection.kind);
@@ -551,6 +548,11 @@ export default function MapView() {
     sheets.find((sheet) => sheet.id === routeSheetId) ??
     sheets.find((sheet) => sheet.id === activeSheetId) ??
     sheets[0];
+
+  // 구글 재시도의 두 계기 (M50) — 키가 바뀌었거나, 보는 시트가 바뀌었거나.
+  // 자세한 이유는 위 `googleFailed` 선언에 적어 두었다. 고른 id가 아니라 **실제로
+  // 보고 있는** 시트를 본다: 여행을 옮겨도 고른 id는 빈 채로 그대로다.
+  useEffect(() => setGoogleFailed(false), [googleKey, trip?.id, routeSheet?.id]);
 
   /** The window mapping's axis — which day comes before which (M16-B). */
   const routeDayOrder = useMemo<Id[]>(() => routeSheet?.dayOrder ?? [], [routeSheet?.dayOrder]);
@@ -682,22 +684,24 @@ export default function MapView() {
     [...mutedColumns].sort().join(','),
   ].join('|');
 
-  /* --- 구글 지도 시트 (M41) ------------------------------------------ */
+  /* --- 지도 엔진 (M41) ----------------------------------------------- */
 
   /**
-   * 이 화면을 구글로 그릴 것인가.
+   * 이 화면을 구글로 그릴 것인가 — 보고 있는 일정표의 엔진을 따른다.
    *
-   * 두 가지가 동시에 참이어야 한다: 위 「표시」 줄이 고른 **일정표**가 구글
-   * 시트이고, 범위가 그 일정표를 읽는 범위(일정 전체·일자별)일 것. 「전체
-   * 아이템」과 「미확정」은 특정 일정표의 화면이 아니라 여행 전체의 화면이라,
-   * 어느 시트의 엔진을 따라야 하는지 물음 자체가 성립하지 않는다 — 그 둘은
-   * 언제나 M3부터의 OSM 지도다.
+   * 「표시」 범위는 묻지 않는다: 무엇을 올릴지와 무엇 위에 그릴지는 다른 질문이고,
+   * 범위 칩 하나를 눌렀다고 지도가 통째로 바뀌면 안 된다.
    */
-  const sheetDrivenScope = scope === 'sheet' || scope === 'day';
-  const googleSheet = routeSheet?.mapEngine === 'google';
-  /** 구글로 그리려던 참인가 — 키가 없어도 참이다(안내 한 줄이 이 값을 읽는다). */
-  const googleWanted = googleSheet && sheetDrivenScope;
+  const googleWanted = sheetEngine(routeSheet) === 'google';
   const googleMode = googleWanted && Boolean(googleKey) && !googleFailed;
+  /**
+   * 왜 구글이 아닌지 말할 것인가.
+   *
+   * 못 불러왔으면 언제나 말한다. 키가 없는 것은 사람이 **고른** 구글 시트에서만
+   * 말한다 — 기본값까지 말하면 키 없는 기기의 모든 지도에 같은 줄이 붙는다.
+   */
+  const googleMissing =
+    googleWanted && !googleMode && (Boolean(googleKey) || choseGoogle(routeSheet));
 
   /**
    * 구글 핀 중 물러나야 하는 것들 — Leaflet 마커의 `dimmed` 인자와 같은 판정.
@@ -1187,7 +1191,7 @@ export default function MapView() {
       {/* 구글로 그리려 했는데 그럴 수 없는 화면 (M41) — 지도는 그대로 뜨고,
           왜 다른 지도인지만 한 줄로 말한다. 오프라인 안내와 같은 자리·같은
           활자: 「지도에 대해 알아 둘 것」은 언제나 지도 바로 위에 선다. */}
-      {googleWanted && !googleMode ? (
+      {googleMissing ? (
         <p
           data-testid="map-google-fallback"
           data-reason={googleKey ? 'failed' : 'no-key'}
@@ -1242,16 +1246,16 @@ export default function MapView() {
             : 'relative isolate mx-4 mb-4 min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-sunken'
         }
       >
-        {/* M41 — 구글 시트를 보고 있으면 같은 자리에 구글 지도가 선다. 아래
-            Leaflet 갈래는 한 글자도 손대지 않았다: 지금까지의 모든 지도(그리고
-            그 위의 스펙 절반)가 그 갈래이고, 새 엔진 때문에 옛 엔진이 흔들리는
-            것이 이 마일스톤에서 가장 비싼 실수일 것이다. */}
+        {/* 기본은 구글 지도다 (M41). 아래 Leaflet 갈래는 OSM을 고른 시트와, 키가
+            없거나 구글을 못 띄운 기기의 지도다 — 같은 자리에 하나만 선다. */}
         {googleMode ? (
           <GoogleMapView
             apiKey={googleKey ?? ''}
             pins={visiblePins}
             dimmedCardIds={dimmedCardIds}
             drawings={drawings}
+            tripPoints={fitPoints}
+            tripKey={fitKey}
             fitPoints={filterPoints}
             fitKey={filterKey}
             routePoints={routePoints}
@@ -1495,8 +1499,8 @@ export default function MapView() {
         </button>
 
         {/* 우리 맛집 (M49) — 지도 컨테이너 **바깥**의 오버레이라 두 엔진에서
-            자리가 같다. 왼쪽 줄의 순서는 전체화면(폰) · 🍜(구글 시트) · ⭐이고,
-            🍜이 없는 OSM 시트에서는 ⭐이 그 자리(5.5rem)로 올라선다 — 빈 칸을
+            자리가 같다. 왼쪽 줄의 순서는 전체화면(폰) · 🍜(구글 지도) · ⭐이고,
+            🍜이 없는 OSM 지도에서는 ⭐이 그 자리(5.5rem)로 올라선다 — 빈 칸을
             남기면 「저기 뭔가 사라졌나」가 된다.
 
             패널은 지도의 **아래쪽**에 산다: 위쪽 왼편은 버튼 세 칸과 M43의

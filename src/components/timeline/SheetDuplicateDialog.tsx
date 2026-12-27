@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import type { Sheet as SheetModel } from '../../types/models';
-import type { SheetEngineChoice } from '../../stores/workspaceStore';
+import { sheetEngine } from '../../map/sheetEngine';
+import type { MapEngine, Sheet as SheetModel } from '../../types/models';
 import ConfirmDialog from '../common/ConfirmDialog';
 
 interface SheetDuplicateDialogProps {
   sheet: SheetModel;
   /** 고른 지도와 함께 복제한다. */
-  onConfirm: (engine: SheetEngineChoice) => void;
+  onConfirm: (engine: MapEngine) => void;
   onCancel: () => void;
 }
 
@@ -14,7 +14,7 @@ interface SheetDuplicateDialogProps {
  * 「복제」가 지도를 한 번 묻는 자리 (M41) — 구글 키가 있는 기기에서만 뜬다.
  *
  * M40의 복제는 묻지 않고 바로 베꼈고, 그게 옳았다: 물을 것이 없었으니까. 이제는
- * 물을 것이 하나 생겼다 — 「같은 일정을 구글 지도로도 보고 싶다」가 이 기능의
+ * 물을 것이 하나 생겼다 — 「같은 일정을 다른 지도로도 보고 싶다」가 이 기능의
  * 가장 자연스러운 쓰임이기 때문이다. 그래서 **하나만** 묻고, 기본값은 원본과
  * 같은 지도다: 아무 생각 없이 복제를 누른 사람은 M40과 똑같은 사본을 얻는다.
  *
@@ -28,9 +28,7 @@ export default function SheetDuplicateDialog({
   onConfirm,
   onCancel,
 }: SheetDuplicateDialogProps) {
-  const [engine, setEngine] = useState<SheetEngineChoice>(
-    sheet.mapEngine === 'google' ? 'google' : 'osm',
-  );
+  const [engine, setEngine] = useState<MapEngine>(() => sheetEngine(sheet));
 
   return (
     <ConfirmDialog
@@ -47,8 +45,8 @@ export default function SheetDuplicateDialog({
           >
             {(
               [
-                ['osm', 'OSM 지도', 'sheet-duplicate-engine-osm'],
                 ['google', '구글 지도', 'sheet-duplicate-engine-google'],
+                ['osm', 'OSM 지도', 'sheet-duplicate-engine-osm'],
               ] as const
             ).map(([choice, label, testId]) => (
               <button

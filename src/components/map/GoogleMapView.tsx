@@ -3,6 +3,7 @@ import {
   GOOGLE_MAP_ID,
   googleMarkerLibrary,
   loadGoogleMaps,
+  onGoogleAuthFailure,
   type GoogleCircle,
   type GoogleMap,
   type GoogleMapsApi,
@@ -11,6 +12,7 @@ import {
   type GooglePolyline,
 } from '../../map/googleLoader';
 import { DIRECTIONS_LABEL, directionsUrl, previousStopMap } from '../../map/directions';
+import { fitCapPoints } from '../../map/fitCap';
 import { MY_LOCATION_HEX, type GeoFix } from '../../map/geolocate';
 import {
   formatRouteDuration,
@@ -41,7 +43,13 @@ import {
   createUserGourmetPinElement,
 } from './googlePin';
 import type { RouteDrawing } from './RouteLayer';
-import { DESTINATION_ZOOM, FIT_MAX_ZOOM, MY_LOCATION_ZOOM, WORLD_ZOOM } from './mapBase';
+import {
+  DESTINATION_ZOOM,
+  FIT_MAX_ZOOM,
+  MY_LOCATION_ZOOM,
+  WORLD_CENTER,
+  WORLD_ZOOM,
+} from './mapBase';
 
 /** A located card plus the column it draws its color and icon from. */
 export interface GooglePin {
@@ -57,6 +65,9 @@ interface GoogleMapViewProps {
   dimmedCardIds: readonly Id[];
   /** 그릴 동선 — 색·순서까지 OSM 지도와 같은 계산에서 나온다. */
   drawings: readonly RouteDrawing[];
+  /** 이 여행의 핀 전부 — 여행을 열거나 목적지를 바꾸면 여기로. 비면 `fallback`. */
+  tripPoints: readonly { lat: number; lng: number }[];
+  tripKey: string;
   /** 필터가 바뀌면 여기로 화면을 다시 맞춘다. */
   fitPoints: readonly { lat: number; lng: number }[];
   fitKey: string;
@@ -66,11 +77,11 @@ interface GoogleMapViewProps {
   /** 맞출 것이 하나도 없을 때 앉을 자리 — 여행의 목적지 (M12). */
   fallback?: { lat: number; lng: number };
   /**
-   * 지금 「일자별」로 보고 있는 **한 날** (M42) — 실제 경로를 물어볼 유일한 조건.
+   * 「경로」 줄에서 고른 **한 날** (M42) — 실제 경로를 물어볼 유일한 조건.
    *
-   * 이 값이 있을 때만 그 날의 다리마다 Routes API를 부른다. 전체(여러 날)와
-   * 일정 전체는 값이 없고, 그래서 한 번도 부르지 않는다 — 화면 한 번에 열 개씩
-   * 나가는 유료 호출을 막는 것은 규칙이 아니라 이 한 줄의 존재다.
+   * 이 값이 있을 때만 그 날의 다리마다 Routes API를 부른다. 끔과 전체(여러 날)는
+   * 값이 없고, 그래서 한 번도 부르지 않는다 — 화면 한 번에 열 개씩 나가는 유료
+   * 호출을 막는 것은 규칙이 아니라 이 한 줄의 존재다.
    */
   routeDayId?: Id;
   /**
@@ -134,14 +145,17 @@ const legKey = (index: number, fromCardId: Id, toCardId: Id): string =>
  * 그리므로 여기서는 `useRef`에 담아 직접 붙이고 뗀다. React가 그리는 것은
  * 컨테이너 하나와, 핀을 눌렀을 때 아래에서 올라오는 카드 팝업 하나뿐이다.
  *
- * 실패는 조용하다 — 키가 틀렸거나 스크립트가 막히면 {@link GoogleMapViewProps.onFail}
- * 을 부르고, 화면은 안내 한 줄과 함께 OSM으로 돌아간다.
+ * 실패는 조용하다 — 스크립트가 막히거나 구글이 키를 거절하면
+ * {@link GoogleMapViewProps.onFail}을 부르고, 화면은 안내 한 줄과 함께 OSM으로
+ * 돌아간다.
  */
 export default function GoogleMapView({
   apiKey,
   pins,
   dimmedCardIds,
   drawings,
+  tripPoints,
+  tripKey,
   fitPoints,
   fitKey,
   routePoints,
@@ -194,6 +208,13 @@ export default function GoogleMapView({
 
   useEffect(() => {
     let cancelled = false;
+    const giveUp = () => {
+      if (cancelled) return;
+      setStatus('failed');
+      onFail();
+    };
+    // 거절은 지도가 다 선 **뒤에** 온다 — 회색 오류 지도를 남겨 두지 않는다.
+    const stopListening = onGoogleAuthFailure(giveUp);
 
     void loadGoogleMaps(apiKey)
       .then(async (maps) => {
@@ -204,8 +225,11 @@ export default function GoogleMapView({
         mapsRef.current = maps;
         markerLibRef.current = markerLib;
         mapRef.current = new maps.Map(container, {
-          center: fallback ?? { lat: 20, lng: 0 },
+          center: fallback ?? { lat: WORLD_CENTER[0], lng: WORLD_CENTER[1] },
           zoom: fallback ? DESTINATION_ZOOM : WORLD_ZOOM,
+          // 이 화면에는 스크롤할 페이지가 없다 — Leaflet처럼 한 손가락과 휠이
+          // 곧바로 지도를 움직인다.
+          gestureHandling: 'greedy',
           // AdvancedMarkerElement가 붙으려면 map id가 있어야 한다 — 왜 이 값인지는
           // {@link GOOGLE_MAP_ID}.
           mapId: GOOGLE_MAP_ID,
@@ -218,14 +242,11 @@ export default function GoogleMapView({
         });
         setStatus('ready');
       })
-      .catch(() => {
-        if (cancelled) return;
-        setStatus('failed');
-        onFail();
-      });
+      .catch(giveUp);
 
     return () => {
       cancelled = true;
+      stopListening();
     };
     // 키가 바뀌는 일은 부트스트랩이 새 키를 물어 왔을 때뿐이고, 그때는 지도를
     // 다시 세우는 것이 맞다. 나머지 props는 아래 효과들이 따로 따라간다.
@@ -528,11 +549,32 @@ export default function GoogleMapView({
     const maps = mapsRef.current;
     const map = mapRef.current;
     if (!maps || !map || points.length === 0) return;
+    const width = containerRef.current?.clientWidth ?? 0;
     const bounds = new maps.LatLngBounds();
     for (const point of points) bounds.extend({ lat: point.lat, lng: point.lng });
+    for (const point of fitCapPoints(points, width, FIT_PADDING_PX, FIT_MAX_ZOOM)) {
+      bounds.extend(point);
+    }
     map.fitBounds(bounds, FIT_PADDING_PX);
-    if (points.length === 1) map.setZoom(FIT_MAX_ZOOM);
   };
+
+  /**
+   * 여행을 열 때 한 번 — Leaflet 쪽 {@link FitPins}의 계약이다. 핀이 하나도 없는
+   * 여행은 목적지로, 그것도 없으면 세계로 간다. 이 효과가 아래 둘보다 먼저 와야
+   * 필터와 경로가 마지막 말을 한다.
+   */
+  const tripFitRef = useRef<string | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (status !== 'ready' || !map || tripFitRef.current === tripKey) return;
+    tripFitRef.current = tripKey;
+    if (tripPoints.length > 0) {
+      fitTo(tripPoints);
+      return;
+    }
+    map.setCenter(fallback ?? { lat: WORLD_CENTER[0], lng: WORLD_CENTER[1] });
+    map.setZoom(fallback ? DESTINATION_ZOOM : WORLD_ZOOM);
+  }, [status, tripKey, tripPoints, fallback]);
 
   const filterFitRef = useRef<string | null>(null);
   useEffect(() => {
@@ -664,10 +706,12 @@ export default function GoogleMapView({
       data-real-legs={Object.keys(routes).length}
       className="relative h-full w-full"
     >
-      <div ref={containerRef} data-testid="google-map-canvas" className="h-full w-full" />
+      {/* `isolate`: 구글이 안에서 쓰는 z-index가 새어 나와 앱의 버튼·안내 카드를
+          덮지 못하게 한다 — `map-root`가 Leaflet에게 하는 일과 같다. */}
+      <div ref={containerRef} data-testid="google-map-canvas" className="isolate h-full w-full" />
 
       {/* 「주변 맛집」 (M43) — 구글 지도가 실제로 선 뒤에만, 그리고 여기에만.
-          Leaflet 갈래는 이 컴포넌트를 알지 못하고, 그래서 OSM 시트에는 버튼
+          Leaflet 갈래는 이 컴포넌트를 알지 못하고, 그래서 OSM으로 그릴 때는 버튼
           자체가 없다. 레이어는 자기 핀만 붙였다 떼고, 카드 핀·동선·필터가 쓰는
           상태에는 손대지 않는다. */}
       {status === 'ready' && mapsRef.current && mapRef.current && markerLibRef.current ? (

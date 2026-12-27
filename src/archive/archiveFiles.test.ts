@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ARCHIVE_EXTENSIONS,
   MAX_ARCHIVE_NAME_LEN,
+  describeArchive,
   extensionOf,
   isArchivableName,
   safeArchiveName,
@@ -105,5 +106,22 @@ describe('summarizeArchive', () => {
 
   it('전부 건너뛰었으면 보관한 것이 없다고 말한다', () => {
     expect(summarizeArchive([row('skipped')])).toBe('1장은 사진이 아니라 건너뛰었어요');
+  });
+});
+
+describe('describeArchive', () => {
+  const status = { writable: true, detail: '', waiting: 0, moved: 0, checkedAt: null };
+
+  it('NAS가 다녀간 적이 없으면 NAS 이야기를 꺼내지 않는다', () => {
+    expect(describeArchive(status)).toBe('아직 보관한 원본이 없어요');
+    expect(describeArchive({ ...status, waiting: 12 })).toBe('서버에 12장 보관됨');
+  });
+
+  it('다녀간 뒤에는 서버에 남은 것과 옮겨진 것을 나눠 말한다', () => {
+    const at = { ...status, checkedAt: 1 };
+    expect(describeArchive({ ...at, waiting: 12, moved: 340 })).toBe(
+      '서버에 12장 보관됨 · NAS로 옮겨짐 340장',
+    );
+    expect(describeArchive({ ...at, moved: 340 })).toBe('NAS로 옮겨짐 340장');
   });
 });

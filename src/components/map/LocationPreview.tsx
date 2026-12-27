@@ -7,6 +7,8 @@ import Icon from '../common/Icon';
 import { SECONDARY_BUTTON_CLASS } from '../common/formStyles';
 import MapModal from './MapModal';
 import MapReady from './MapReady';
+import SmallMap from './SmallMap';
+import { createPinElement } from './googlePin';
 import { OsmTiles, cardPinIcon } from './mapBase';
 
 interface LocationPreviewProps {
@@ -41,6 +43,7 @@ const PREVIEW_ZOOM = 16;
  * 지도가 시트 안에 있다는 사실은 {@link MapReady}가 이미 해결한 문제다 — 열리는
  * 순간에는 패널이 아직 배치 전이라 Leaflet이 `0 × 0`을 기억한다. `PinPicker`와
  * 같은 방식으로 첫 프레임과 `ResizeObserver`에서 `invalidateSize()`를 부른다.
+ * 구글로 그리는 갈래는 {@link SmallMap}이 맡는다.
  */
 export default function LocationPreview({
   point,
@@ -68,21 +71,32 @@ export default function LocationPreview({
         data-lng={point.lng}
         className="isolate mt-1 h-[40vh] max-h-96 min-h-40 w-full overflow-hidden rounded-md border border-line"
       >
-        <MapContainer
-          center={center}
+        <SmallMap
+          center={{ lat: point.lat, lng: point.lng }}
           zoom={PREVIEW_ZOOM}
-          // 시트 안의 작은 지도다. 휠까지 먹으면 시트를 스크롤할 수 없다 —
-          // 확대는 왼쪽 위 ＋/− 버튼이 맡는다.
-          scrollWheelZoom={false}
-          className="h-full w-full"
+          // 시트 안의 작은 지도다. 휠이나 한 손가락까지 먹으면 시트를 스크롤할 수
+          // 없다 — 확대는 ＋/− 버튼이 맡는다.
+          gestures="cooperative"
+          pin={() =>
+            createPinElement({ color, icon, cardId, columnId, testId: 'location-preview-pin' })
+          }
+          onSize={onSize}
         >
-          <OsmTiles />
-          <MapReady onSize={onSize} />
-          <Marker
-            position={center}
-            icon={cardPinIcon(color, icon, cardId, columnId, false, 'location-preview-pin')}
-          />
-        </MapContainer>
+          <MapContainer
+            center={center}
+            zoom={PREVIEW_ZOOM}
+            // 여기서도 휠은 시트의 것이다.
+            scrollWheelZoom={false}
+            className="h-full w-full"
+          >
+            <OsmTiles />
+            <MapReady onSize={onSize} />
+            <Marker
+              position={center}
+              icon={cardPinIcon(color, icon, cardId, columnId, false, 'location-preview-pin')}
+            />
+          </MapContainer>
+        </SmallMap>
       </div>
 
       <p

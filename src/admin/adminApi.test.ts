@@ -27,7 +27,7 @@ describe('parseAdminState', () => {
         },
         { id: 'osaka-2026', label: '오사카 2026', active: true, archived: false },
       ],
-      archive: { folder: '2026-11-osaka', base: '/volume1/photo', ready: true, baseExists: true, bytes: 99, count: 2 },
+      archive: { folder: '2026-11-osaka', base: '/volume1/photo', ready: true, baseExists: true, bytes: 99, count: 2, waiting: 1, moved: 7, checkedAt: 1_766_800_000 },
       usage: { diskFree: 10, diskTotal: 100, at: 5 },
       notice: { text: '내일 점검', at: 7 },
       profiles: { song: { label: '민수' } },
@@ -48,6 +48,8 @@ describe('parseAdminState', () => {
     // 없는 숫자는 0이다 — 화면에 NaN이 뜨느니 0이 뜨는 편이 낫다.
     expect(state.sessions[1].dataBytes).toBe(0);
     expect(state.archive.folder).toBe('2026-11-osaka');
+    // NAS 작업은 초로 적고, 화면은 밀리초로 읽는다 (M64).
+    expect(state.archive).toMatchObject({ waiting: 1, moved: 7, checkedAt: 1_766_800_000_000 });
     expect(state.usage).toEqual({ diskFree: 10, diskTotal: 100, at: 5 });
     expect(state.notice).toEqual({ text: '내일 점검', at: 7 });
     expect(state.profiles).toEqual({ song: { label: '민수' } });
@@ -59,6 +61,7 @@ describe('parseAdminState', () => {
     expect(state.sessions).toEqual([]);
     expect(state.archive.folder).toBe('');
     expect(state.archive.ready).toBe(false);
+    expect(state.archive.checkedAt).toBeNull();
     expect(state.usage).toBeNull();
     expect(state.notice).toBeNull();
     expect(state.profiles).toBeNull();

@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   GOOGLE_MAP_ID,
   googleMarkerLibrary,
   googlePlacesLibrary,
   latLngValue,
   loadGoogleMaps,
+  onGoogleAuthFailure,
   resetGoogleLoaderForTests,
   type GoogleMapsApi,
 } from './googleLoader';
@@ -35,6 +36,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete (globalThis as { window?: unknown }).window;
+  delete (globalThis as { document?: unknown }).document;
   resetGoogleLoaderForTests();
 });
 
@@ -65,6 +67,83 @@ describe('loadGoogleMaps', () => {
 
   it('document가 없는 곳(서버·테스트)에서는 조용히 거절한다', async () => {
     await expect(loadGoogleMaps('some-key')).rejects.toThrow();
+  });
+});
+
+describe('구글이 키를 거절했을 때', () => {
+  interface Scope {
+    google?: { maps?: GoogleMapsApi };
+    __tripBoardGmapsReady?: () => void;
+    gm_authFailure?: () => void;
+  }
+
+  /** 스크립트 태그만 받아 두는 창. 언제 실렸다고 말할지는 시험이 정한다. */
+  function browser(): { scope: Scope; scripts: unknown[] } {
+    const scope: Scope = {};
+    const scripts: unknown[] = [];
+    (globalThis as { window?: unknown }).window = scope;
+    (globalThis as { document?: unknown }).document = {
+      createElement: () => ({ remove: () => undefined }),
+      head: { appendChild: (script: unknown) => scripts.push(script) },
+    };
+    return { scope, scripts };
+  }
+
+  it('다 실린 뒤의 거절을 듣는 화면에 알리고, 그 뒤로는 곧바로 거절한다', async () => {
+    const { scope, scripts } = browser();
+    const loading = loadGoogleMaps('rejected-key');
+    scope.google = { maps: fakeMaps() };
+    scope.__tripBoardGmapsReady?.();
+    // 스크립트는 멀쩡히 내려온다 — 약속만 보면 성공이다.
+    await expect(loading).resolves.toBe(scope.google.maps);
+
+    const heard = vi.fn();
+    const gone = vi.fn();
+    onGoogleAuthFailure(heard);
+    onGoogleAuthFailure(gone)();
+    scope.gm_authFailure?.();
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(gone).not.toHaveBeenCalled();
+
+    // `google.maps`는 그대로 있지만 다시 내주면 회색 지도가 또 뜬다.
+    await expect(loadGoogleMaps('rejected-key')).rejects.toThrow('auth');
+    await expect(loadGoogleMaps('new-key')).rejects.toThrow('auth');
+    expect(scripts).toHaveLength(1);
+  });
+
+  it('실리기 전에 거절당하면 기다리던 약속이 끝난다', async () => {
+    const { scope } = browser();
+    const loading = loadGoogleMaps('rejected-key');
+    scope.gm_authFailure?.();
+    await expect(loading).rejects.toThrow('auth');
+  });
+
+  it('네트워크 실패는 거절이 아니다 — 다음에 다시 시도한다', async () => {
+    const { scripts } = browser();
+    const loading = loadGoogleMaps('key');
+    (scripts[0] as { onerror: () => void }).onerror();
+    await expect(loading).rejects.toThrow('failed to load');
+
+    void loadGoogleMaps('key').catch(() => undefined);
+    expect(scripts).toHaveLength(2);
+  });
+
+  it('답이 없으면 15초 뒤에 물러나고, 늦게 실린 스크립트는 다음 지도가 쓴다', async () => {
+    vi.useFakeTimers();
+    try {
+      const { scope, scripts } = browser();
+      const tired = expect(loadGoogleMaps('key')).rejects.toThrow('too slow');
+      await vi.advanceTimersByTimeAsync(15_000);
+      await tired;
+
+      const next = loadGoogleMaps('key');
+      scope.google = { maps: fakeMaps() };
+      scope.__tripBoardGmapsReady?.();
+      await expect(next).resolves.toBe(scope.google.maps);
+      expect(scripts).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
