@@ -16,8 +16,10 @@
 
 ## 개발
 
+내 PC에서 처음부터 준비하는 순서는 [`docs/local-dev.md`](docs/local-dev.md)에 있어요.
+
 ```bash
-npm install
+npm ci
 npm run dev        # 개발 서버
 npm run typecheck  # 타입 검사
 npm run test       # 단위 테스트 (vitest)

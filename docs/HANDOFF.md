@@ -1,7 +1,7 @@
 # Trip Board — 세션 핸드오프 문서
 
 > 다음 세션의 Claude에게: 새 작업을 시작하기 전에 이 문서를 끝까지 읽으세요.
-> 이 문서 + `README.md` + `docs/deploy-pi.md`가 프로젝트의 전부를 설명합니다.
+> 이 문서 + `docs/local-dev.md`(PC에서 작업하기) + `docs/deploy-pi.md`(파이에 올리기)가 프로젝트의 전부를 설명합니다.
 
 ## 1. 프로젝트 한 줄 요약
 
@@ -45,19 +45,20 @@ src/
 server/                  ← site.php(도메인→세션·접속 코드·원자적 쓰기 — 모두가 쓴다)·data·image·archive·admin·ai·chat·claude.php(Claude 호출·퓨즈)·config.sample.php·tests/
 deploy/pi/               ← Dockerfile·compose·apache.conf·block-lan.sh·backup.sh·import-data.py
 e2e/                     ← Playwright 스펙 + mock-api.ts(전 서버 계약의 인메모리 목)
-docs/                    ← deploy-pi.md(설치·운영)·HANDOFF.md(이 문서)
+scripts/                 ← pack.py(배포 zip)·gen-icons·gen-design-assets·subset-font
+docs/                    ← local-dev.md(PC에서 작업)·deploy-pi.md(설치·운영)·HANDOFF.md(이 문서)
 ```
 
 ## 4. 절대 규칙 (지금까지 전 마일스톤이 지킨 것)
 
 1. **schemaVersion은 1로 고정** — 모델 변경은 additive optional 필드만. 기존 사용자 데이터가 절대 깨지면 안 됨.
-2. **Playwright 1.56.1 고정** — 컨테이너의 chromium 빌드(1194)와 맞물림. 업그레이드·`playwright install` 금지.
+2. **Playwright 1.56.1 고정** — 기대값이 이 버전의 크로미움에서 잰 것이라 올리지 않는다. 내 PC에서는 `npx playwright install chromium`으로 맞는 브라우저를 받는다. 클라우드 세션에는 이미 깔려 있으므로 받지 말고 `launchOptions.executablePath`를 `/opt/pw-browsers/chromium`으로 준 임시 설정으로 돌린다.
 3. **하루 경계는 05시** (`timeline/dayWindow.ts`): 새벽(00~05시) 엔트리는 전날 창에 표시·집계. 일자 단위 UI는 반드시 windowed 트윈(daySpendWindowed 등) 사용, 달력 트윈은 결산/여행 범위용.
 4. 병합은 엔티티 LWW + 톰스톤(30일 TTL) + 정렬배열 재조정 (`sync/merge.ts`). 사진 바이트는 워크스페이스 JSON 밖(별도 idb + image.php).
 5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1664 / e2e 344 / 서버 68** (M61 — `people.spec` 2건, `rosterOf` 5건, 일행 시험 1건. 그 전 M60이 1658/342/67 — `tripSubset.test` 4건, `access`·`safety.spec` 3건, 옮기기 시험 3건. 그 전 M59가 1654/339/64 — `ux.spec` 7건. 그 전 M55가 1632/316 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
 6. 테스트ID·문구는 추가만(기존 것 변경 시 해당 스펙 최소 수정 + 커밋 메시지에 기록). 드래그 e2e는 스텝 이동+`--repeat-each` 재확인.
 7. 커밋은 마일스톤 단위, 브랜치 `claude/mobile-macbook-session-sync-xs40tt`, PR 안 만듦. 모델명·세션 링크 외 AI 흔적을 저장소에 남기지 않음(커밋 트레일러는 기존 형식 유지).
-8. 사용자 워크플로우 선호: **블록 단위로 Opus 서브에이전트에 위임**, 메인 세션이 검증·커밋. 큰 변경엔 적대적 검수 패스 추가. 완료 시 배포용 zip 패키지 제공.
+8. 사용자 워크플로우 선호: **블록 단위로 Opus 서브에이전트에 위임**, 메인 세션이 검증·커밋. 큰 변경엔 적대적 검수 패스 추가. 완료 시 배포용 zip 패키지 제공(`npm run build && npm run pack -- v36`).
 9. **매 배포(zip)마다 `src/patchNotes.ts` 맨 앞에 그 회차의 사용자 언어 변경사항을 추가한다 — NEW 배지가 그 id로 뜬다.**
 
 ## 5. 마일스톤 이력 (요약)
@@ -787,8 +788,16 @@ Shift+클릭이 있고, 팝오버를 띄우면 그 다음 클릭이 팝오버 �
     버그가 아니라 **설계 트레이드오프**로 적어 둔다: 저장소를 세션별로 쪼개면 같은 사진을 두
     번 들고 있게 되고, 오프라인에서 세션을 오간 직후에는 사진 몇 장이 잠깐 다시 받아진다.
     바꾸기로 한다면 그 대가는 idb 용량이다.
+20. **M59 사용성 점검에서 나온 제안 — 사용자에게 아직 묻지 않았다.** ① 카드 시트에서 분류 바꾸기,
+    ② 새 일정의 시작 시각을 마지막 일정 뒤로, ③ 병합이 내 수정을 덮었을 때 알리기, ④ 데스크톱에서
+    AI 대화를 옆에 붙여 두기, ⑤ 시각을 직접 입력하기, ⑥ 지도에서 분류를 켜고 끌 때 확대 상태 유지,
+    ⑦ 태블릿에서 더 많은 날 보기, ⑧ 「일정·일정표·시트」로 섞인 말 하나로 맞추기.
+21. **알고 있는 화면 한계.** 320px에서는 일자 줄이 두세 줄로 접힌다. 글자를 125%로 키우면 일정의
+    접기 단추가 화면 밖으로 나간다. 시트를 연 채 1024px 경계를 넘게 돌리면(태블릿 회전) 시트가 닫힌다.
 
 ## 7. 다음 세션 시작 방법 (사용자용 가이드)
+
+**내 PC에서 할 때는 `docs/local-dev.md`를 본다.** 아래는 클라우드 세션에서 할 때다.
 
 1. claude.ai/code (또는 모바일 앱)에서 **새 세션** 생성 → 저장소 `ls9702/claude01` 연결, 브랜치 `claude/mobile-macbook-session-sync-xs40tt`
 2. 첫 메시지 예시: **"docs/HANDOFF.md 읽고 이어서 진행. 오늘 할 일: ○○○"**

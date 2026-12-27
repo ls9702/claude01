@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:server": "python3 server/tests/server_test.py",
     "e2e": "playwright test",
-    "icons": "node scripts/gen-icons.mjs"
+    "icons": "node scripts/gen-icons.mjs",
+    "pack": "python3 scripts/pack.py"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

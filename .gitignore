@@ -14,3 +14,4 @@ server/data/
 .vite
 server/vendor/
 __pycache__/
+trip-board-v*.zip
