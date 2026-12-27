@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyWorkspace, type Id } from '../types/models';
 import { useProfileStore } from '../profile/profile';
+import { tripStats } from '../stats/tripStats';
 import { MAX_PHOTOS_PER_CARD, SEED_COLUMNS, useWorkspaceStore } from './workspaceStore';
 import { DAY_MIN } from '../utils/time';
 
@@ -852,6 +853,168 @@ describe('updateSheetFlights', () => {
     // The days — and the user's own entry — are left exactly as they were.
     expect(daysOf(sheetId).map((day) => day.id)).toEqual(dayIds);
     expect(ws().entries[entryId]).toBeDefined();
+  });
+
+  /* --- M65 — 사람이 적은 것은 남는다 ----------------------------------- */
+
+  /** 이동수단 칸의 두 ✈️ 카드에 돈·메모·코멘트·사진을 적은 시트. */
+  const paidFlightSetup = () => {
+    const base = flightSheetSetup();
+    const [outId, inId] = flightCards(base.tripId).map((card) => card.id);
+    for (const id of [outId, inId]) {
+      store().addExpense(id, 210_000, '항공권');
+      store().updateCard(id, { budget: 200_000, memo: '예약번호 ABC' });
+      store().addComment(id, '창가 자리');
+      store().addPhoto(id, { id: `photo-${id}`, w: 10, h: 10, bytes: 1 });
+    }
+    const written = (id: Id) => {
+      const { budget, memo, expenses, comments, photos } = ws().cards[id];
+      return { budget, memo, expenses, comments, photos };
+    };
+    return { ...base, outId, inId, written, before: { out: written(outId), in: written(inId) } };
+  };
+
+  it('시각·날짜·편명을 고쳐도 같은 카드가 돈과 메모를 든 채로 남는다', () => {
+    const { tripId, sheetId, outId, inId, written, before } = paidFlightSetup();
+
+    store().updateSheetFlights(sheetId, {
+      outbound: { ...OUTBOUND, date: '2026-05-04', depTime: '09:30', flightNo: 'KE723' },
+      inbound: { ...INBOUND, date: '2026-05-06', depTime: '19:00', arrTime: '22:00' },
+    });
+
+    expect(flightCards(tripId).map((card) => card.id)).toEqual([outId, inId]);
+    expect({ out: written(outId), in: written(inId) }).toEqual(before);
+    expect(ws().cards[outId]).toMatchObject({ title: '✈️ ICN→KIX KE723', defaultDurationMin: 180 });
+    expect(ws().cards[inId]).toMatchObject({ title: '✈️ 귀국편', defaultDurationMin: 180 });
+
+    const days = daysOf(sheetId);
+    expect(piecesOf(sheetId, outId)).toEqual([
+      expect.objectContaining({ dayId: days[0].id, startMin: 570, durationMin: 180 }),
+    ]);
+    expect(piecesOf(sheetId, inId)).toEqual([
+      expect.objectContaining({ dayId: days.at(-1)!.id, startMin: 1140, durationMin: 180 }),
+    ]);
+    // 카드도 배치도 지운 적이 없다 — 상대 기기에 삭제가 건너가면 안 된다.
+    const buried = ws().tombstones.map((tomb) => tomb.id);
+    expect(buried).not.toContain(outId);
+    expect(buried).not.toContain(piecesOf(sheetId, outId)[0].id);
+  });
+
+  it('바뀐 것이 없는 카드에는 도장을 찍지 않는다', () => {
+    const { sheetId, outId } = paidFlightSetup();
+    const card = ws().cards[outId];
+    store().updateSheetFlights(sheetId, {
+      outbound: { ...OUTBOUND, date: '2026-05-02' },
+      inbound: INBOUND,
+    });
+    // 시각만 옮겼고 길이는 같다: 카드는 통째로 LWW라 헛도장이 상대의 지출을 이긴다.
+    expect(ws().cards[outId]).toBe(card);
+  });
+
+  it('심야편으로 바꿨다 되돌려도 카드는 하나이고 배치 메모가 따라온다', () => {
+    const { sheetId, outId, written, before } = paidFlightSetup();
+    const [entry] = piecesOf(sheetId, outId);
+    store().updateEntryNote(entry.id, '3터미널');
+
+    store().updateSheetFlights(sheetId, {
+      outbound: { ...OUTBOUND, depTime: '23:40', arrTime: '06:20', arrNextDay: true },
+      inbound: INBOUND,
+    });
+    const days = daysOf(sheetId);
+    expect(piecesOf(sheetId, outId)).toEqual([
+      expect.objectContaining({ id: entry.id, dayId: days[0].id, startMin: 1425, note: '3터미널' }),
+      expect.objectContaining({ dayId: days[1].id, startMin: 0, durationMin: 375 }),
+    ]);
+    const landing = piecesOf(sheetId, outId)[1].id;
+
+    store().updateSheetFlights(sheetId, { outbound: OUTBOUND, inbound: INBOUND });
+    expect(piecesOf(sheetId, outId)).toEqual([
+      expect.objectContaining({ id: entry.id, startMin: 600, durationMin: 150, note: '3터미널' }),
+    ]);
+    expect(ws().tombstones).toContainEqual(expect.objectContaining({ id: landing, entity: 'entry' }));
+    expect(written(outId)).toEqual(before.out);
+  });
+
+  it('편도로 바꾸면 적은 것이 있는 귀국편 카드는 보드에 남는다', () => {
+    const { tripId, sheetId, outId, inId, written, before } = paidFlightSetup();
+
+    store().updateSheetFlights(sheetId, { outbound: OUTBOUND, dayCount: 5 });
+
+    expect(entriesOf(sheetId).map((entry) => entry.cardId)).not.toContain(inId);
+    expect(flightCards(tripId).map((card) => card.id)).toEqual([outId, inId]);
+    expect(written(inId)).toEqual(before.in);
+  });
+
+  it.each([
+    ['지출', (id: Id) => store().addExpense(id, 1)],
+    ['예산', (id: Id) => store().updateCard(id, { budget: 1 })],
+    ['메모', (id: Id) => store().updateCard(id, { memo: '메모' })],
+    ['코멘트', (id: Id) => store().addComment(id, '코멘트')],
+    ['사진', (id: Id) => store().addPhoto(id, { id: 'p', w: 1, h: 1, bytes: 1 })],
+    ['링크', (id: Id) => store().updateCard(id, { url: 'https://example.com' })],
+  ])('항공편을 모두 지워도 %s 하나만 있으면 그 카드는 남는다', (_what, write) => {
+    const { tripId, sheetId } = flightSheetSetup();
+    const [outId, inId] = flightCards(tripId).map((card) => card.id);
+    write(inId);
+
+    store().updateSheetFlights(sheetId, {});
+
+    expect(flightCards(tripId).map((card) => card.id)).toEqual([inId]);
+    expect(ws().tombstones).toContainEqual(expect.objectContaining({ id: outId, entity: 'card' }));
+    expect(entriesOf(sheetId)).toHaveLength(1);
+  });
+
+  it('제목을 고치고 다른 칸으로 옮긴 카드도 그 편으로 알아본다', () => {
+    const { tripId, sheetId, outId, inId, written, before } = paidFlightSetup();
+    const [, , meal] = columnIds(tripId);
+    store().updateCard(outId, { title: '✈️ 우리 비행기' });
+    store().moveCard(outId, meal, 0);
+    // 같은 날 손으로 만든 ✈️ 카드가 더 이른 시각에 있어도 헷갈리지 않는다.
+    const loungeId = store().addCard(tripId, meal, { title: '✈️ 라운지', memo: '2층' })!;
+    store().scheduleCard(loungeId, daysOf(sheetId)[0].id, 480);
+
+    // 시각만 고치면 사람이 붙인 제목은 그대로다.
+    store().updateSheetFlights(sheetId, {
+      outbound: { ...OUTBOUND, depTime: '11:00' },
+      inbound: INBOUND,
+    });
+    expect(piecesOf(sheetId, outId)).toHaveLength(1);
+    expect(ws().cards[outId]).toMatchObject({ title: '✈️ 우리 비행기', columnId: meal });
+    expect(written(outId)).toEqual(before.out);
+    expect(piecesOf(sheetId, inId)).toHaveLength(1);
+    expect(ws().cards[loungeId]).toBeDefined();
+
+    // 편명이 바뀌면 카드의 제목도 새 편을 말한다.
+    store().updateSheetFlights(sheetId, {
+      outbound: { ...OUTBOUND, flightNo: 'KE1' },
+      inbound: INBOUND,
+    });
+    expect(ws().cards[outId].title).toBe('✈️ ICN→KIX KE1');
+    expect(written(outId)).toEqual(before.out);
+  });
+
+  it('다른 시트에도 놓인 카드는 고치지 않고 새로 만든다', () => {
+    const { tripId, sheetId, outId, inId, written, before } = paidFlightSetup();
+    const copyId = store().duplicateSheet(sheetId)!;
+
+    store().updateSheetFlights(copyId, {
+      outbound: { ...OUTBOUND, flightNo: 'KE723' },
+      inbound: INBOUND,
+    });
+
+    // 원본의 카드는 제목도 돈도 그대로이고, 사본의 배치는 새 카드를 가리킨다.
+    expect(ws().cards[outId].title).toBe('✈️ ICN→KIX OZ112');
+    expect({ out: written(outId), in: written(inId) }).toEqual(before);
+    expect(piecesOf(sheetId, outId)).toHaveLength(1);
+    expect(piecesOf(copyId, outId)).toHaveLength(0);
+    const copied = entriesOf(copyId).map((entry) => ws().cards[entry.cardId]);
+    expect(copied.map((card) => card.title)).toEqual(
+      expect.arrayContaining(['✈️ ICN→KIX KE723', '✈️ 귀국편']),
+    );
+    // 돈을 베끼면 결산이 두 번 센다.
+    const fresh = flightCards(tripId).filter((card) => card.id !== outId && card.id !== inId);
+    expect(fresh).toHaveLength(2);
+    expect(fresh.every((card) => card.expenses === undefined)).toBe(true);
   });
 
   it('ignores an unknown sheet id', () => {
@@ -2314,5 +2477,208 @@ describe('카드 → 드로우 페이지 연결 (M52b)', () => {
     store().deleteDrawPage(pageId);
     expect(ws().cards[cardId].drawPageId).toBe(pageId);
     expect(ws().drawPages![pageId].deletedAt).toBeGreaterThan(0);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * 자금 (M65)
+ * ------------------------------------------------------------------ */
+
+describe('자금', () => {
+  const NOW = new Date(2026, 5, 10, 12).getTime(); // 6월 10일
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const setup = () => {
+    const tripId = store().addTrip('오사카');
+    vi.setSystemTime(NOW + 1_000);
+    useWorkspaceStore.setState({ dirty: false });
+    return tripId;
+  };
+  const fundsOf = (tripId: Id) => ws().trips[tripId].funds ?? {};
+  const MONTHLY = { from: '2026-03', day: 25, until: '2026-09' };
+
+  it('적은 줄이 다듬어져 들어가고, 여행의 시각은 그대로다', () => {
+    const tripId = setup();
+    expect('funds' in ws().trips[tripId]).toBe(false);
+
+    const id = store().addFund(tripId, { kind: 'save', amount: 5_000, label: ' 회비 ', date: '' })!;
+    expect(fundsOf(tripId)[id]).toStrictEqual({
+      id,
+      kind: 'save',
+      amount: 5_000,
+      label: '회비',
+      createdAt: NOW + 1_000,
+      updatedAt: NOW + 1_000,
+    });
+    expect(ws().trips[tripId].updatedAt).toBe(NOW);
+    expect(store().dirty).toBe(true);
+  });
+
+  it('저장할 수 없는 값과 모르는 여행은 거절한다', () => {
+    const tripId = setup();
+    const before = ws();
+    expect(store().addFund(tripId, { kind: 'spend', amount: 1 })).toBeNull();
+    expect(store().addFund('nope', { kind: 'save', amount: 1 })).toBeNull();
+    expect(ws()).toBe(before);
+    expect(store().dirty).toBe(false);
+  });
+
+  it('살아 있는 줄은 여행마다 300개까지', () => {
+    const tripId = setup();
+    for (let i = 0; i < 300; i += 1) store().addFund(tripId, { kind: 'save', amount: 1 });
+    expect(store().addFund(tripId, { kind: 'save', amount: 1 })).toBeNull();
+    // 지운 줄은 세지 않고, 되돌리기는 막지 않는다.
+    const [first] = Object.keys(fundsOf(tripId));
+    store().removeFund(tripId, first);
+    expect(store().addFund(tripId, { kind: 'save', amount: 1 })).not.toBeNull();
+    store().restoreFund(tripId, first);
+    expect(fundsOf(tripId)[first].deletedAt).toBeUndefined();
+  });
+
+  it('고치면 빈 칸은 키째 사라지고, 한 번짜리를 매월로 바꿀 수 있다', () => {
+    const tripId = setup();
+    const id = store().addFund(tripId, {
+      kind: 'save',
+      amount: 5_000,
+      label: '회비',
+      by: 'song',
+      date: '2026-06-01',
+    })!;
+    vi.setSystemTime(NOW + 2_000);
+    expect(store().updateFund(tripId, id, { label: '', by: undefined, monthly: MONTHLY })).toBe(true);
+    expect(fundsOf(tripId)[id]).toStrictEqual({
+      id,
+      kind: 'save',
+      amount: 5_000,
+      monthly: MONTHLY,
+      createdAt: NOW + 1_000,
+      updatedAt: NOW + 2_000,
+    });
+    expect(store().updateFund(tripId, id, { amount: 0 })).toBe(false);
+    expect(store().updateFund(tripId, 'nope', { amount: 1 })).toBe(false);
+    expect(ws().trips[tripId].updatedAt).toBe(NOW);
+  });
+
+  it('시계가 늦은 폰의 수정·삭제·되돌리기도 앞의 것보다 늦은 도장을 받는다', () => {
+    const tripId = setup();
+    const id = store().addFund(tripId, { kind: 'save', amount: 1 })!;
+    const stamps = [fundsOf(tripId)[id].updatedAt];
+    vi.setSystemTime(NOW - 60_000);
+    for (const act of [
+      () => store().updateFund(tripId, id, { amount: 2 }),
+      () => store().removeFund(tripId, id),
+      () => store().restoreFund(tripId, id),
+    ]) {
+      act();
+      stamps.push(fundsOf(tripId)[id].updatedAt);
+    }
+    expect(stamps).toEqual([0, 1, 2, 3].map((n) => NOW + 1_000 + n));
+  });
+
+  it('지우면 도장만 찍고, 되돌리면 그 줄만 되살아난다', () => {
+    const tripId = setup();
+    const id = store().addFund(tripId, { kind: 'save', amount: 1, label: '회비' })!;
+    store().removeFund(tripId, id);
+    expect(fundsOf(tripId)[id]).toMatchObject({ label: '회비', deletedAt: NOW + 1_000 });
+    expect(ws().tombstones).toEqual([]);
+    expect(store().updateFund(tripId, id, { amount: 2 })).toBe(false);
+
+    const other = store().addFund(tripId, { kind: 'save', amount: 2 })!;
+    store().restoreFund(tripId, id);
+    expect('deletedAt' in fundsOf(tripId)[id]).toBe(false);
+    expect(fundsOf(tripId)[other]).toBeDefined();
+
+    // 두 번 지우거나 멀쩡한 것을 되살리는 것은 변경이 아니다.
+    const before = ws();
+    store().restoreFund(tripId, id);
+    store().removeFund(tripId, 'nope');
+    expect(ws()).toBe(before);
+  });
+
+  describe('이번 달부터 바꾸기', () => {
+    const monthly = (tripId: Id, over: Partial<typeof MONTHLY> = {}) =>
+      store().addFund(tripId, {
+        kind: 'save',
+        amount: 200_000,
+        by: 'song',
+        monthly: { ...MONTHLY, ...over },
+      })!;
+
+    it('앞 항목을 지난달로 닫고 새 항목을 이번 달부터 — 변경은 한 번', () => {
+      const tripId = setup();
+      const id = monthly(tripId);
+      const changes = vi.fn();
+      const stop = useWorkspaceStore.subscribe(changes);
+      const nextId = store().changeFundFromThisMonth(tripId, id, { amount: 300_000 })!;
+      stop();
+
+      expect(changes).toHaveBeenCalledTimes(1);
+      expect(nextId).not.toBe(id);
+      expect(fundsOf(tripId)[id]).toMatchObject({
+        amount: 200_000,
+        monthly: { ...MONTHLY, until: '2026-05' },
+        updatedAt: NOW + 1_001,
+      });
+      expect(fundsOf(tripId)[nextId]).toMatchObject({
+        amount: 300_000,
+        by: 'song',
+        monthly: { ...MONTHLY, from: '2026-06' },
+        createdAt: NOW + 1_000,
+      });
+      expect(ws().trips[tripId].updatedAt).toBe(NOW);
+
+      // 3·4·5월은 옛 금액, 6월부터 새 금액.
+      expect(tripStats(ws(), tripId, '2026-06-24')?.saved.total).toBe(600_000);
+      expect(tripStats(ws(), tripId, '2026-06-25')?.saved.total).toBe(900_000);
+    });
+
+    it('끝 달을 비우면 새 항목만 끝없이 간다', () => {
+      const tripId = setup();
+      const id = monthly(tripId);
+      const nextId = store().changeFundFromThisMonth(tripId, id, {
+        amount: 1,
+        monthly: { from: '2026-03', day: 5 },
+      })!;
+      expect(fundsOf(tripId)[nextId].monthly).toStrictEqual({ from: '2026-06', day: 5 });
+      expect(fundsOf(tripId)[id].monthly?.until).toBe('2026-05');
+    });
+
+    it('지난달까지 쌓인 것이 없으면 그 항목을 그냥 고친다', () => {
+      const tripId = setup();
+      const id = monthly(tripId, { from: '2026-06' });
+      expect(store().changeFundFromThisMonth(tripId, id, { amount: 300_000 })).toBe(id);
+      expect(Object.values(fundsOf(tripId))).toEqual([
+        expect.objectContaining({ amount: 300_000, monthly: { ...MONTHLY, from: '2026-06' } }),
+      ]);
+    });
+
+    it('이미 끝난 적립은 이어 붙일 때만 바뀌고, 앞 항목의 끝 달은 늘어나지 않는다', () => {
+      const tripId = setup();
+      const id = monthly(tripId, { until: '2026-04' });
+      const before = ws();
+      expect(store().changeFundFromThisMonth(tripId, id, { amount: 1 })).toBeNull();
+      expect(ws()).toBe(before);
+
+      expect(
+        store().changeFundFromThisMonth(tripId, id, { amount: 1, monthly: MONTHLY }),
+      ).not.toBeNull();
+      expect(fundsOf(tripId)[id].monthly?.until).toBe('2026-04');
+    });
+
+    it('매월 항목이 아니거나 값이 틀리면 아무 일도 없다', () => {
+      const tripId = setup();
+      const once = store().addFund(tripId, { kind: 'save', amount: 1 })!;
+      const id = monthly(tripId);
+      const before = ws();
+      expect(store().changeFundFromThisMonth(tripId, once, { amount: 2 })).toBeNull();
+      expect(store().changeFundFromThisMonth(tripId, id, { amount: 0 })).toBeNull();
+      expect(ws()).toBe(before);
+    });
   });
 });

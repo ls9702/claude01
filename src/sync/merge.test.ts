@@ -6,6 +6,7 @@ import type {
   DrawElement,
   DrawPage,
   DrawSticker,
+  FundEntry,
   Id,
   MemoMessage,
   Millis,
@@ -1158,5 +1159,103 @@ describe('merge — drawPages', () => {
     const b = wsPages([withElements('p1', T(5), [sticker('a', T(10), { x: 11 })])], ['p1']);
     expect(workspaceEquals(a, a)).toBe(true);
     expect(workspaceEquals(a, b)).toBe(false);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * 자금 (M65)
+ * ------------------------------------------------------------------ */
+
+describe('merge — funds', () => {
+  const fund = (id: Id, at: Millis, over: Partial<FundEntry> = {}): FundEntry => ({
+    id,
+    kind: 'save',
+    amount: 1_000,
+    createdAt: T(0),
+    updatedAt: at,
+    ...over,
+  });
+  const withFunds = (funds: FundEntry[] | undefined, over: Partial<Trip> = {}): Workspace =>
+    ws({ trips: [trip('t', T(0), { ...(funds ? { funds: byId(funds) } : {}), ...over })] });
+  const fundsOf = (w: Workspace) => w.trips.t.funds;
+
+  it('양쪽이 따로 적은 줄이 둘 다 남는다 — 여행 시각이 같아도 달라도', () => {
+    const a = withFunds([fund('a', T(1))]);
+    for (const b of [withFunds([fund('b', T(2))]), withFunds([fund('b', T(2))], { updatedAt: T(9) })]) {
+      expect(Object.keys(fundsOf(merge(a, b, T(10)))!).sort()).toEqual(['a', 'b']);
+      expect(Object.keys(fundsOf(merge(b, a, T(10)))!).sort()).toEqual(['a', 'b']);
+    }
+  });
+
+  it('같은 줄은 늦게 고친 쪽이, 동점이면 remote가 이긴다', () => {
+    const old = withFunds([fund('a', T(1), { amount: 1 })]);
+    const late = withFunds([fund('a', T(2), { amount: 2 })]);
+    expect(fundsOf(merge(old, late, T(10)))!.a.amount).toBe(2);
+    expect(fundsOf(merge(late, old, T(10)))!.a.amount).toBe(2);
+    const tie = withFunds([fund('a', T(1), { amount: 3 })]);
+    expect(fundsOf(merge(old, tie, T(10)))!.a.amount).toBe(3);
+  });
+
+  it('지운 줄은 도장째 남아 되살아나지 않는다', () => {
+    const alive = withFunds([fund('a', T(1))]);
+    const gone = withFunds([fund('a', T(2), { deletedAt: T(2) })]);
+    expect(fundsOf(merge(alive, gone, T(10)))!.a.deletedAt).toBe(T(2));
+    expect(fundsOf(merge(gone, alive, T(10)))!.a.deletedAt).toBe(T(2));
+  });
+
+  it('30일이 지난 도장은 걷히고, 남는 것이 없으면 키도 없다', () => {
+    const gone = withFunds([fund('a', T(2), { deletedAt: T(2) })]);
+    expect(fundsOf(merge(gone, gone, T(2) + TOMBSTONE_TTL_MS))).toHaveProperty('a');
+    for (const other of [gone, withFunds(undefined), ws()]) {
+      const merged = merge(gone, other, T(2) + TOMBSTONE_TTL_MS + 1);
+      expect('funds' in merged.trips.t).toBe(false);
+      expect(workspaceEquals(merged, withFunds(undefined))).toBe(true);
+    }
+  });
+
+  it('자금이 없는 여행은 병합을 지나도 그대로다', () => {
+    const plain = withFunds(undefined);
+    const merged = merge(plain, structuredClone(plain), T(10));
+    expect('funds' in merged.trips.t).toBe(false);
+    expect(workspaceEquals(merged, plain)).toBe(true);
+    // 빈 맵이 들어와도 키로 남지 않는다.
+    expect('funds' in merge(withFunds([]), plain, T(10)).trips.t).toBe(false);
+  });
+
+  it('옛 빌드가 묵은 여행으로 덮어도 가진 기기에서 되살아난다', () => {
+    const mine = withFunds([fund('a', T(1))]);
+    // 자금을 모르는 빌드가 이름을 고쳐 서버에 올렸다: 여행은 저쪽이 이긴다.
+    const server = withFunds(undefined, { title: '새 이름', updatedAt: T(5) });
+    const merged = merge(mine, server, T(10));
+    expect(merged.trips.t.title).toBe('새 이름');
+    expect(Object.keys(fundsOf(merged)!)).toEqual(['a']);
+    // 되살린 것은 다시 올려야 할 차이다.
+    expect(workspaceEquals(merged, server)).toBe(false);
+  });
+
+  it('여행 이름 변경과 자금 추가가 함께 남는다', () => {
+    const renamed = withFunds(undefined, { title: '오사카 4박', updatedAt: T(3) });
+    // 자금을 적어도 여행의 시각은 그대로다.
+    const added = withFunds([fund('a', T(4))]);
+    for (const merged of [merge(renamed, added, T(10)), merge(added, renamed, T(10))]) {
+      expect(merged.trips.t).toMatchObject({ title: '오사카 4박', updatedAt: T(3) });
+      expect(Object.keys(fundsOf(merged)!)).toEqual(['a']);
+    }
+  });
+
+  it('여행 톰스톤이 이기면 자금도 함께 사라진다', () => {
+    const added = withFunds([fund('a', T(9))]);
+    const deleted = ws({ tombstones: [{ id: 't', entity: 'trip', deletedAt: T(5) }] });
+    expect(merge(added, deleted, T(10)).trips).toEqual({});
+  });
+
+  it('멱등이고 입력을 바꾸지 않는다', () => {
+    const a = withFunds([fund('a', T(1)), fund('x', T(3), { deletedAt: T(3) })]);
+    const b = withFunds([fund('b', T(2)), fund('x', T(1))], { updatedAt: T(4) });
+    const before = JSON.stringify([a, b]);
+    const once = merge(a, b, T(10));
+    expect(merge(a, once, T(10))).toEqual(once);
+    expect(merge(once, b, T(10))).toEqual(once);
+    expect(JSON.stringify([a, b])).toBe(before);
   });
 });

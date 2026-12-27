@@ -11,6 +11,7 @@ import {
   type DrawElement,
   type DrawPage,
   type FlightLeg,
+  type FundEntry,
   type GeoPoint,
   type Id,
   type MapEngine,
@@ -29,15 +30,24 @@ import {
   legPlacements,
   planSheetDays,
   type LegKind,
+  type LegPlacement,
   type SheetFlightOpts,
 } from '../utils/flights';
 import { clampPageTitle, copyPageTitle, nextPageTitle } from '../draw/pages';
 import { clampOpacity } from '../draw/tools';
 import { getActiveProfileId } from '../profile/profile';
 import { engineToStore } from '../map/sheetEngine';
+import {
+  MAX_FUNDS_PER_TRIP,
+  cleanFund,
+  isoDayOf,
+  liveFunds,
+  monthBefore,
+  type FundInput,
+} from '../stats/funds';
 import { newId } from '../utils/ids';
 import { copySheetName } from '../utils/sheetName';
-import { clampEntry, clampMove, snapMin } from '../utils/time';
+import { DAY_MIN, clampEntry, clampMove, snapMin } from '../utils/time';
 import { idbStorage } from './persistMiddleware';
 import { loadServerSession, workspaceStorageKey } from '../sync/session';
 
@@ -120,6 +130,12 @@ export type NewDrawElement = DrawElement extends infer T
  * 받는다 — `stroke`에 `emoji`를 실을 수 없다.
  */
 export type DrawElementPatch = Partial<DrawElement>;
+
+/**
+ * 자금 한 줄에 얹는 패치 (M65). 종류는 바꾸지 않는다. `undefined`를 실으면 그 칸이
+ * 비워진다 — 한 번짜리를 매월로 바꾸면 날짜는 저절로 빠진다.
+ */
+export type FundPatch = Partial<Omit<FundInput, 'kind'>>;
 
 /** Fallback length of a dropped card that carries no `defaultDurationMin`. */
 export const DEFAULT_ENTRY_MIN = 60;
@@ -261,6 +277,21 @@ function putPageBody(draft: Draft, page: DrawPage): DrawPage {
   return page;
 }
 
+/* ------------------------------------------------------------------ *
+ * 자금 helpers (M65)
+ * ------------------------------------------------------------------ */
+
+/** 항목 하나를 여행에 넣는다. `trip.updatedAt`은 그대로 ({@link Trip.funds}). */
+function putFund(draft: Draft, tripId: Id, entry: FundEntry): void {
+  const trip = draft.trips[tripId];
+  draft.trips[tripId] = { ...trip, funds: { ...trip.funds, [entry.id]: entry } };
+}
+
+/** 시계가 늦은 폰의 수정이 자기가 고친 것보다 옛것이 되어 지지 않게 한다. */
+const stampAfter = (previous: Millis, now: Millis): Millis => Math.max(now, previous + 1);
+
+const fundsFull = (trip: Trip): boolean => liveFunds(trip).length >= MAX_FUNDS_PER_TRIP;
+
 /**
  * `{ by: 'song' }`, or nothing at all when no profile has been picked (M13).
  *
@@ -326,10 +357,13 @@ function removeDay(draft: Draft, dayId: Id, now: Millis): void {
  *
  * The wizard owns two cards per sheet, and `models.ts` is frozen — there is no
  * `outboundCardId` to hold onto. So the link is the **card title prefix**
- * (`✈️`) plus "this card has an entry in this sheet", and an edit is a
- * *delete-and-recreate*: `updateSheetFlights` wipes the sheet's flight entries
- * (and any flight card left with no entries anywhere), then lays the new legs
- * down from scratch. Cheap, and it cannot drift out of sync.
+ * (`✈️`) plus "this card has an entry in this sheet".
+ *
+ * 고칠 때는 세 걸음이다 (M65): 시트의 ✈️ 배치를 들어내고
+ * ({@link liftFlightPlacements}), 같은 방향의 카드와 배치를 고쳐 다시 놓고
+ * ({@link syncFlightPlacements}), 남은 것을 치운다
+ * ({@link clearFlightPlacements}). 전에는 카드를 지우고 새로 만들어서, 시각만
+ * 고쳐도 항공권 지출과 메모가 사라졌다.
  * ------------------------------------------------------------------ */
 
 /** The trip's 이동수단 column, falling back to its first surviving column. */
@@ -356,57 +390,151 @@ function newDay(draft: Draft, sheet: Sheet, data: NewDayData, now: Millis): Id {
   return dayId;
 }
 
-/** Appends an entry without the public guards — both ends are ours already. */
-function newEntry(
+/**
+ * Places a flight without the public guards — both ends are ours already.
+ * `lifted`가 있으면 그 배치를 고쳐 쓴다: 배치에 적은 메모(M39)가 따라온다.
+ */
+function placeFlight(
   draft: Draft,
-  tripId: Id,
   cardId: Id,
   dayId: Id,
-  startMin: number,
-  durationMin: number,
+  piece: LegPlacement,
+  lifted: TimelineEntry | undefined,
   now: Millis,
-): Id {
-  const span = clampEntry(snapMin(startMin), durationMin);
-  const entryId = newId();
+): void {
+  const span = clampEntry(snapMin(piece.startMin), piece.durationMin);
+  const entryId = lifted?.id ?? newId();
   draft.entries[entryId] = {
+    createdAt: now,
+    ...lifted,
     id: entryId,
-    tripId,
+    tripId: draft.cards[cardId].tripId,
     cardId,
     dayId,
     startMin: span.startMin,
     durationMin: span.durationMin,
-    createdAt: now,
     updatedAt: now,
   };
-  return entryId;
+}
+
+/** The legs a sheet carries, 출발편 first. */
+const sheetLegs = (sheet: Sheet): { leg: FlightLeg; kind: LegKind }[] => [
+  ...(sheet.outboundFlight ? [{ leg: sheet.outboundFlight, kind: 'outbound' as const }] : []),
+  ...(sheet.inboundFlight ? [{ leg: sheet.inboundFlight, kind: 'inbound' as const }] : []),
+];
+
+/** 그 날짜를 든 첫 일자. */
+const dayOnDate = (draft: Draft, sheet: Sheet, date: string): Id | undefined =>
+  sheet.dayOrder.find((dayId) => draft.days[dayId]?.date === date);
+
+/** The day a leg leaves on — first/last day of the sheet as a fallback. */
+const departureDayId = (
+  draft: Draft,
+  sheet: Sheet,
+  date: string,
+  kind: LegKind,
+): Id | undefined =>
+  dayOnDate(draft, sheet, date) ??
+  (kind === 'outbound' ? sheet.dayOrder[0] : sheet.dayOrder.at(-1));
+
+/** Whether a card has an entry on any sheet at all. */
+const isPlaced = (draft: Draft, cardId: Id): boolean =>
+  Object.values(draft.entries).some((entry) => entry.cardId === cardId);
+
+/** 시트에서 들어낸 ✈️ 카드 하나와 그 배치들(이른 것부터). */
+interface LiftedFlight {
+  cardId: Id;
+  entries: TimelineEntry[];
+  /** 어느 편의 카드였나, 그때 마법사가 붙였을 제목과 함께. 알 수 없으면 없다. */
+  leg?: { kind: LegKind; title: string };
 }
 
 /**
- * Drops the sheet's wizard-made flight entries, and every flight card they
- * leave behind with nothing scheduled anywhere. Everything gets a tombstone.
+ * 시트의 ✈️ 배치를 모두 들어내고, 카드마다 어느 편인지 가린다 (M65).
+ *
+ * 제목이 그 편의 것인 카드가 먼저다. 제목을 고친 카드는 그 편이 떠나던 날에
+ * 놓여 있을 때만 그 편으로 본다. 둘 다 여럿이면 출발 시각에 가까운 쪽이다.
+ *
+ * 톰스톤은 아직 쓰지 않는다 — 다시 놓일 배치까지 지웠다고 적으면 안 된다.
  */
-function clearFlightPlacements(draft: Draft, sheetId: Id, now: Millis): void {
-  const dayIds = new Set(
-    Object.values(draft.days)
-      .filter((day) => day.sheetId === sheetId)
-      .map((day) => day.id),
-  );
+function liftFlightPlacements(draft: Draft, sheet: Sheet): LiftedFlight[] {
+  const dayIndex = new Map(sheet.dayOrder.map((dayId, index) => [dayId, index]));
+  const minuteOf = (dayId: Id, startMin: number): number =>
+    (dayIndex.get(dayId) ?? 0) * DAY_MIN + startMin;
 
-  const orphanCandidates = new Set<Id>();
+  const byCard = new Map<Id, LiftedFlight>();
   for (const entry of Object.values(draft.entries)) {
-    if (!dayIds.has(entry.dayId)) continue;
-    const card = draft.cards[entry.cardId];
-    if (!card?.title.startsWith(FLIGHT_CARD_PREFIX)) continue;
+    if (draft.days[entry.dayId]?.sheetId !== sheet.id) continue;
+    if (!draft.cards[entry.cardId]?.title.startsWith(FLIGHT_CARD_PREFIX)) continue;
     delete draft.entries[entry.id];
-    bury(draft, 'entry', entry.id, now);
-    orphanCandidates.add(entry.cardId);
+    const flight = byCard.get(entry.cardId);
+    if (flight) flight.entries.push(entry);
+    else byCard.set(entry.cardId, { cardId: entry.cardId, entries: [entry] });
   }
 
-  for (const cardId of orphanCandidates) {
+  const flights = [...byCard.values()];
+  for (const { entries } of flights) {
+    entries.sort((a, b) => minuteOf(a.dayId, a.startMin) - minuteOf(b.dayId, b.startMin));
+  }
+
+  const guesses = sheetLegs(sheet).flatMap(({ leg, kind }) => {
+    const [departure] = legPlacements(leg);
+    const dayId = departureDayId(draft, sheet, departure.date, kind);
+    if (!dayId) return [];
+    const title = flightCardTitle(leg, kind);
+    return flights
+      .map((flight) => {
+        const [first] = flight.entries;
+        return {
+          flight,
+          leg: { kind, title },
+          titled: draft.cards[flight.cardId].title === title,
+          sameDay: first.dayId === dayId,
+          gap: Math.abs(minuteOf(first.dayId, first.startMin) - minuteOf(dayId, departure.startMin)),
+        };
+      })
+      .filter((guess) => guess.titled || guess.sameDay);
+  });
+  guesses.sort((a, b) => Number(b.titled) - Number(a.titled) || a.gap - b.gap);
+
+  const claimed = new Set<LegKind>();
+  for (const { flight, leg } of guesses) {
+    if (flight.leg || claimed.has(leg.kind)) continue;
+    flight.leg = leg;
+    claimed.add(leg.kind);
+  }
+  return flights;
+}
+
+/** 마법사가 적지 않는 칸이 하나라도 찼나 — 사람이 적은 것이 있는 카드다. */
+const hasUserContent = (card: Card): boolean =>
+  card.budget !== undefined ||
+  Boolean(
+    card.memo ||
+      card.url ||
+      card.location ||
+      card.drawPageId ||
+      card.expenses?.length ||
+      card.comments?.length ||
+      card.photos?.length,
+  );
+
+/**
+ * Buries what {@link syncFlightPlacements} did not put back: leftover entries,
+ * and every flight card they leave with nothing scheduled anywhere.
+ *
+ * 돈·메모·코멘트·사진이 있는 카드는 지우지 않는다 (M65). 편도로 바꿔도 이미 산
+ * 귀국편의 지출은 남아야 하고, 그 카드는 미배치로 보드에 선다.
+ */
+function clearFlightPlacements(draft: Draft, lifted: readonly LiftedFlight[], now: Millis): void {
+  for (const { cardId, entries } of lifted) {
+    for (const entry of entries) {
+      if (!draft.entries[entry.id]) bury(draft, 'entry', entry.id, now);
+    }
     // A flight card the user also placed on another sheet stays put.
-    if (Object.values(draft.entries).some((entry) => entry.cardId === cardId)) continue;
+    if (isPlaced(draft, cardId)) continue;
     const card = draft.cards[cardId];
-    if (!card) continue;
+    if (hasUserContent(card)) continue;
     delete draft.cards[cardId];
     bury(draft, 'card', cardId, now);
     const column = draft.columns[card.columnId];
@@ -421,68 +549,76 @@ function clearFlightPlacements(draft: Draft, sheetId: Id, now: Millis): void {
 }
 
 /**
- * Creates one ✈️ card per leg the sheet carries and schedules it on the day
- * matching the leg's date (first/last day as a fallback), starting at `depTime`
- * and lasting as long as the leg is in the air. A leg with nowhere to land —
- * a dateless sheet with no days — is skipped, card and all.
+ * Schedules one ✈️ card per leg the sheet carries, on the day matching the
+ * leg's date (first/last day as a fallback), starting at `depTime` and lasting
+ * as long as the leg is in the air. A leg with nowhere to land — a dateless
+ * sheet with no days — is skipped, card and all.
+ *
+ * 같은 방향으로 들어낸 카드가 있으면 그 카드를 고쳐 쓴다 (M65). 다른 시트에도
+ * 놓인 카드만은 예외다: 고치면 저쪽 시트의 항공편까지 바뀌므로 새로 만든다.
  *
  * A 심야 leg gets **two** entries for that one card (B10): the tail of its
  * departure day and the head of the day it lands on — see {@link legPlacements}.
  * The second entry only appears when the sheet actually holds the arrival day;
  * otherwise the leg keeps its tail and nothing is invented.
  */
-function syncFlightPlacements(draft: Draft, sheetId: Id, now: Millis): void {
+function syncFlightPlacements(
+  draft: Draft,
+  sheetId: Id,
+  now: Millis,
+  lifted: readonly LiftedFlight[] = [],
+): void {
   const sheet = draft.sheets[sheetId];
   if (!sheet) return;
   const trip = draft.trips[sheet.tripId];
   if (!trip) return;
-  const columnId = flightColumnId(draft, trip);
-  if (!columnId) return;
 
-  const dayByDate = new Map<string, Id>();
-  for (const dayId of sheet.dayOrder) {
-    const date = draft.days[dayId]?.date;
-    if (date && !dayByDate.has(date)) dayByDate.set(date, dayId);
-  }
-
-  const legs: [FlightLeg | undefined, LegKind][] = [
-    [sheet.outboundFlight, 'outbound'],
-    [sheet.inboundFlight, 'inbound'],
-  ];
-
-  for (const [leg, kind] of legs) {
-    if (!leg) continue;
+  for (const { leg, kind } of sheetLegs(sheet)) {
     const [departure, arrival] = legPlacements(leg);
-    const fallback = kind === 'outbound' ? sheet.dayOrder[0] : sheet.dayOrder.at(-1);
-    const dayId = dayByDate.get(departure.date) ?? fallback;
+    const dayId = departureDayId(draft, sheet, departure.date, kind);
     if (!dayId) continue;
 
-    const column = draft.columns[columnId];
-    if (!column) continue;
+    const old = lifted.find((flight) => flight.leg?.kind === kind);
+    const title = flightCardTitle(leg, kind);
+    // The card still states the whole flight, however many days it touches.
+    const defaultDurationMin = legDurationMin(leg);
 
-    const cardId = newId();
-    draft.cards[cardId] = {
-      id: cardId,
-      tripId: trip.id,
-      columnId,
-      title: flightCardTitle(leg, kind),
-      // The card still states the whole flight, however many days it touches.
-      defaultDurationMin: legDurationMin(leg),
-      createdAt: now,
-      updatedAt: now,
-    };
-    draft.columns[columnId] = {
-      ...column,
-      cardOrder: [...column.cardOrder, cardId],
-      updatedAt: now,
-    };
-
-    newEntry(draft, trip.id, cardId, dayId, departure.startMin, departure.durationMin, now);
-
-    const arrivalDayId = arrival ? dayByDate.get(arrival.date) : undefined;
-    if (arrival && arrivalDayId) {
-      newEntry(draft, trip.id, cardId, arrivalDayId, arrival.startMin, arrival.durationMin, now);
+    let cardId: Id;
+    if (old && !isPlaced(draft, old.cardId)) {
+      cardId = old.cardId;
+      const card = draft.cards[cardId];
+      // 시각만 고쳤으면 사람이 고쳐 둔 제목을 되돌리지 않는다.
+      const nextTitle = old.leg?.title === title ? card.title : title;
+      // 그대로인 카드는 건드리지 않는다: 카드는 통째로 LWW라, 헛도장이 상대가
+      // 방금 적은 지출을 이긴다.
+      if (nextTitle !== card.title || defaultDurationMin !== card.defaultDurationMin) {
+        touch<Card>(draft.cards, cardId, { title: nextTitle, defaultDurationMin }, now);
+      }
+    } else {
+      const columnId = flightColumnId(draft, trip);
+      if (!columnId) continue;
+      cardId = newId();
+      draft.cards[cardId] = {
+        id: cardId,
+        tripId: trip.id,
+        columnId,
+        title,
+        defaultDurationMin,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const column = draft.columns[columnId];
+      draft.columns[columnId] = {
+        ...column,
+        cardOrder: [...column.cardOrder, cardId],
+        updatedAt: now,
+      };
     }
+
+    placeFlight(draft, cardId, dayId, departure, old?.entries[0], now);
+
+    const arrivalDayId = arrival && dayOnDate(draft, sheet, arrival.date);
+    if (arrivalDayId) placeFlight(draft, cardId, arrivalDayId, arrival, old?.entries[1], now);
   }
 }
 
@@ -656,6 +792,33 @@ export interface WorkspaceState {
    * later, once nothing has referenced them for a grace period.
    */
   removePhoto: (cardId: Id, photoId: Id) => void;
+
+  /* --- 자금 — M65 ------------------------------------------------------ */
+
+  /**
+   * 여행에 자금 한 줄을 적는다. 값은 `stats/funds`의 `cleanFund`가 다듬는다.
+   *
+   * 모르는 여행, 저장할 수 없는 값, 또는 이미 {@link MAX_FUNDS_PER_TRIP}개면
+   * `null`이다. 어느 자금 뮤테이션도 `trip.updatedAt`을 밀지 않는다.
+   */
+  addFund: (tripId: Id, input: FundInput) => Id | null;
+  /** 항목을 고친다. 없거나 지운 항목, 저장할 수 없는 값이면 `false`. */
+  updateFund: (tripId: Id, fundId: Id, patch: FundPatch) => boolean;
+  /**
+   * 매월 항목을 **이번 달부터** 바꾼다: 지금 것을 지난달로 닫고, `patch`를 얹은 새
+   * 항목을 이번 달부터 시작한다. 지난달까지 쌓인 금액은 그대로다.
+   *
+   * 지난달까지 쌓인 것이 없으면 나눌 것도 없으므로 그 항목을 그냥 고친다. 나눌
+   * 때는 `patch.monthly.from`을 쓰지 않는다. 앞으로를 맡은 항목의 id를 돌려준다.
+   */
+  changeFundFromThisMonth: (tripId: Id, fundId: Id, patch: FundPatch) => Id | null;
+  /** `deletedAt` 도장을 찍는다. 되돌리기는 {@link restoreFund}. */
+  removeFund: (tripId: Id, fundId: Id) => void;
+  /**
+   * 지운 항목을 되살린다. 스냅샷이 아니라 이 줄만 되돌리므로 그 사이에 상대가 적은
+   * 것이 남는다. 상한은 보지 않는다 — 되돌리기가 말없이 실패하면 안 된다.
+   */
+  restoreFund: (tripId: Id, fundId: Id) => void;
 
   /* --- 메모 — M21 ------------------------------------------------------ */
 
@@ -849,9 +1012,11 @@ export interface WorkspaceState {
    * simply shifts by the delta between the old and the new start date. A
    * shorter range removes the days that fall off the end — their entries are
    * deleted (and tombstoned), which returns those cards to 미배치; a longer one
-   * appends fresh days. Flight cards/entries are recreated from scratch (see
-   * the 항공편 마법사 helpers above). Passing neither leg clears the flights
-   * and leaves the days untouched. No-op for an unknown sheet.
+   * appends fresh days. 같은 방향의 ✈️ 카드는 고쳐 쓰므로 그 카드의 지출·예산·
+   * 메모·코멘트·사진이 남는다 (M65, see the 항공편 마법사 helpers above).
+   * Passing neither leg clears the flights and leaves the days untouched; a
+   * card with something written on it stays on the board. No-op for an unknown
+   * sheet.
    */
   updateSheetFlights: (sheetId: Id, opts: SheetFlightOpts) => void;
 
@@ -1361,6 +1526,82 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           });
         },
 
+        /* --- 자금 (M65) ------------------------------------------------ */
+
+        addFund: (tripId, input) =>
+          run((draft, now) => {
+            const trip = draft.trips[tripId];
+            const entry = cleanFund(input);
+            if (!trip || !entry || fundsFull(trip)) return null;
+
+            const fundId = newId();
+            putFund(draft, tripId, { ...entry, id: fundId, createdAt: now, updatedAt: now });
+            return fundId;
+          }),
+
+        updateFund: (tripId, fundId, patch) =>
+          run((draft, now) => {
+            const fund = draft.trips[tripId]?.funds?.[fundId];
+            if (!fund || fund.deletedAt) return null;
+            const next = cleanFund({ ...fund, ...patch });
+            if (!next) return null;
+            putFund(draft, tripId, { ...next, updatedAt: stampAfter(fund.updatedAt, now) });
+            return true;
+          }) === true,
+
+        changeFundFromThisMonth: (tripId, fundId, patch) =>
+          run((draft, now) => {
+            const trip = draft.trips[tripId];
+            const fund = trip?.funds?.[fundId];
+            if (!fund?.monthly || fund.deletedAt) return null;
+
+            const month = isoDayOf(now).slice(0, 7);
+            const { monthly } = fund;
+            const split = monthly.from < month;
+            const plan = patch.monthly ?? monthly;
+            const next = cleanFund({
+              ...fund,
+              ...patch,
+              monthly: split ? { ...plan, from: month } : plan,
+            });
+            if (!next) return null;
+            const updatedAt = stampAfter(fund.updatedAt, now);
+            if (!split) {
+              putFund(draft, tripId, { ...next, updatedAt });
+              return fundId;
+            }
+            if (fundsFull(trip)) return null;
+
+            // 이미 끝난 적립을 닫으면서 끝 달을 늘리면 지난 금액이 늘어난다.
+            const last = monthBefore(month);
+            const until = monthly.until && monthly.until < last ? monthly.until : last;
+            putFund(draft, tripId, { ...fund, monthly: { ...monthly, until }, updatedAt });
+
+            const nextId = newId();
+            putFund(draft, tripId, { ...next, id: nextId, createdAt: now, updatedAt: now });
+            return nextId;
+          }),
+
+        removeFund: (tripId, fundId) => {
+          run((draft, now) => {
+            const fund = draft.trips[tripId]?.funds?.[fundId];
+            if (!fund || fund.deletedAt) return null;
+            const updatedAt = stampAfter(fund.updatedAt, now);
+            putFund(draft, tripId, { ...fund, deletedAt: now, updatedAt });
+            return true;
+          });
+        },
+
+        restoreFund: (tripId, fundId) => {
+          run((draft, now) => {
+            const fund = draft.trips[tripId]?.funds?.[fundId];
+            if (!fund?.deletedAt) return null;
+            const { deletedAt: _cleared, ...alive } = fund;
+            putFund(draft, tripId, { ...alive, updatedAt: stampAfter(fund.updatedAt, now) });
+            return true;
+          });
+        },
+
         /* --- 메모 (M21) ------------------------------------------------ */
 
         addMemoMessage: (tripId, input) =>
@@ -1859,7 +2100,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             const sheet = draft.sheets[sheetId];
             if (!sheet) return null;
 
-            clearFlightPlacements(draft, sheetId, now);
+            const lifted = liftFlightPlacements(draft, sheet);
 
             const plan = planSheetDays(opts);
             const existing = sheet.dayOrder.filter((dayId) => draft.days[dayId]);
@@ -1888,7 +2129,8 @@ export const useWorkspaceStore = create<WorkspaceState>()(
               updatedAt: now,
             };
 
-            syncFlightPlacements(draft, sheetId, now);
+            syncFlightPlacements(draft, sheetId, now, lifted);
+            clearFlightPlacements(draft, lifted, now);
             return true;
           });
         },

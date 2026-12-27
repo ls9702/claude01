@@ -243,7 +243,7 @@ export const READONLY_FIELD_CLASS =
 /* ── 화면 머리 ───────────────────────────────────────── */
 
 /**
- * 여섯 탭이 함께 쓰는 화면 머리 — 첫 줄은 제목과 버튼, 둘째 줄은 부제.
+ * 모든 탭이 함께 쓰는 화면 머리 — 첫 줄은 제목과 버튼, 둘째 줄은 부제.
  *
  * 첫 줄의 높이를 버튼 높이로 못 박는다: 버튼이 없는 탭에서도 제목이 같은 자리에
  * 서고, 탭을 옮길 때 제목과 아이콘이 위아래로 튀지 않는다. 부제가 제 줄을 갖는
@@ -267,7 +267,7 @@ export const PAGE_ACTIONS_CLASS =
  * 화면 머리의 아이콘(사진 보관·새 소식·AI·나·동기화).
  *
  * 원은 36px이고 누르는 자리는 `::before`가 44px까지 넓힌다 — 일정 탭의 좁은 줄이
- * 견디는 간격(40px)을 여섯 탭이 함께 쓰기 위해서다.
+ * 견디는 간격(40px)을 모든 탭이 함께 쓰기 위해서다.
  */
 export const PAGE_ICON_BUTTON_CLASS =
   'relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-muted ' +

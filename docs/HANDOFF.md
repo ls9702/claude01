@@ -5,7 +5,7 @@
 
 ## 1. 프로젝트 한 줄 요약
 
-일행 여덟 명까지 함께 쓰는 여행 계획 PWA (처음에는 songlee=S, hoyabom=HB 둘의 것이었다). 브레인스토밍 칸반 보드 → 일자별 타임시트(05시 경계) 드래그 배치 → 지도 동선 → 지출/결산 → AI 도우미(Claude, 추천·대화) → 드로우 보드(손그림·스티커·사진·컬러 보드·선택/리사이즈·PNG, M52a~M53). 라즈베리 파이 자가호스팅 + 자동 동기화.
+일행 여덟 명까지 함께 쓰는 여행 계획 PWA (처음에는 songlee=S, hoyabom=HB 둘의 것이었다). 브레인스토밍 칸반 보드 → 일자별 타임시트(05시 경계) 드래그 배치 → 지도 동선 → 지출/결산/통계 → AI 도우미(Claude, 추천·대화) → 드로우 보드(손그림·스티커·사진·컬러 보드·선택/리사이즈·PNG, M52a~M53). 라즈베리 파이 자가호스팅 + 자동 동기화.
 
 ## 2. 운영 현황 (M56부터 — 라즈베리 파이)
 
@@ -40,13 +40,14 @@ src/
   ai/                    ← aiClient(ai.php)·**chatClient(chat.php, SSE)·chatText(답의 작은 마크다운)**·prompts·aiSettings — 키는 서버에만
   profile/               ← 일행 프로필 (자리 여덟: song/hoyabom/p3~p8)
   draw/                  ← simplify(RDP+양자화)·geometry(도형·맞힘·글자폭·스냅·스무딩)·transform(리사이즈·마퀴·복붙)·pages(이름·목록·겹침 순서)·limits(용량 경고)·tools(색 41·굵기·스티커·격자·지우개 크기)·**png(내보내기)** — 순수함수+테스트 (M52a~M53)
-  components/            ← layout/trips/board/timeline/map/ai/**draw**/common — 디자인 시스템은 index.css @theme + common/formStyles.ts
+  components/            ← layout/trips/board/timeline/map/ai/**draw**/stats/common — 디자인 시스템은 index.css @theme + common/formStyles.ts
+  stats/                 ← funds(적은 돈의 규칙: 정리·매월 횟수·예정)·tripStats(통계 탭의 숫자 전부) — 순수함수+테스트 (M65)
   utils/                 ← time·money·spend·colors·photos·flights·geo·url…
 server/                  ← site.php(도메인→세션·접속 코드·원자적 쓰기 — 모두가 쓴다)·data·image·archive·admin·ai·chat·claude.php(Claude 호출·퓨즈)·config.sample.php·tests/
 deploy/pi/               ← Dockerfile·compose·apache.conf·block-lan.sh·backup.sh·import-data.py
 e2e/                     ← Playwright 스펙 + mock-api.ts(전 서버 계약의 인메모리 목)
 scripts/                 ← pack.py(배포 zip)·gen-icons·gen-design-assets·subset-font
-docs/                    ← local-dev.md(PC에서 작업)·deploy-pi.md(설치·운영)·HANDOFF.md(이 문서)
+docs/                    ← local-dev.md(PC에서 작업)·deploy-pi.md(설치·운영)·HANDOFF.md(이 문서)·stats-spec.md(통계 탭 내역서)
 ```
 
 ## 4. 절대 규칙 (지금까지 전 마일스톤이 지킨 것)
@@ -55,7 +56,7 @@ docs/                    ← local-dev.md(PC에서 작업)·deploy-pi.md(설치�
 2. **Playwright 1.56.1 고정** — 기대값이 이 버전의 크로미움에서 잰 것이라 올리지 않는다. 내 PC에서는 `npx playwright install chromium`으로 맞는 브라우저를 받는다. 클라우드 세션에는 이미 깔려 있으므로 받지 말고 `launchOptions.executablePath`를 `/opt/pw-browsers/chromium`으로 준 임시 설정으로 돌린다.
 3. **하루 경계는 05시** (`timeline/dayWindow.ts`): 새벽(00~05시) 엔트리는 전날 창에 표시·집계. 일자 단위 UI는 반드시 windowed 트윈(daySpendWindowed 등) 사용, 달력 트윈은 결산/여행 범위용.
 4. 병합은 엔티티 LWW + 톰스톤(30일 TTL) + 정렬배열 재조정 (`sync/merge.ts`). 사진 바이트는 워크스페이스 JSON 밖(별도 idb + image.php).
-5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1683 / e2e 363 / 서버 74** (1.0. 그 전 M61이 1664/344/68. 그 전 M60이 1658/342/67 — `tripSubset.test` 4건, `access`·`safety.spec` 3건, 옮기기 시험 3건. 그 전 M59가 1654/339/64 — `ux.spec` 7건. 그 전 M55가 1632/316 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
+5. 완료 기준: `npm run typecheck && npm run build && npm run test && npm run test:server && npm run e2e` **전부 그린** 후에만 커밋. 현재 기준선: **단위 1767 / e2e 385 / 서버 74** (1.1. 그 전 1.0이 1683/363/74. 그 전 M61이 1664/344/68. 그 전 M60이 1658/342/67 — `tripSubset.test` 4건, `access`·`safety.spec` 3건, 옮기기 시험 3건. 그 전 M59가 1654/339/64 — `ux.spec` 7건. 그 전 M55가 1632/316 — `clipboard.test` 4건, `memo.spec` 복사 1건. M54가 1628/315 — `draw6.spec` 5건 추가, 단위는 그대로(기대값만 `pen`→`hand`). 그 전 M53-fix가 1628/310, M53-2가 1625/305, M53-1이 1590/293, M52b가 1544/282). (e2e는 `npm run preview`가 `dist/`를 그대로 내주므로 **돌리기 전에 반드시 `npm run build`** — 안 하면 옛 화면을 검사한다.)
 6. 테스트ID·문구는 추가만(기존 것 변경 시 해당 스펙 최소 수정 + 커밋 메시지에 기록). 드래그 e2e는 스텝 이동+`--repeat-each` 재확인.
 7. 커밋은 마일스톤 단위, 브랜치 `claude/mobile-macbook-session-sync-xs40tt`, PR 안 만듦. 모델명·세션 링크 외 AI 흔적을 저장소에 남기지 않음(커밋 트레일러는 기존 형식 유지).
 8. 사용자 워크플로우 선호: **블록 단위로 Opus 서브에이전트에 위임**, 메인 세션이 검증·커밋. 큰 변경엔 적대적 검수 패스 추가. 완료 시 배포용 zip 패키지 제공(`npm run build && npm run pack`).
@@ -765,6 +766,26 @@ NAS의 옛 사진을 덮는다. 앱은 원본을 지우지 않고, 여행을 지
 
 **일본에서 `TRANSIT`은 빈 답 대신 전 구간 도보를 주기도 한다.** `routeLeg`은 받은 거리와 시간의 속도로
 가른다. `routes.legs.steps.travelMode`를 물으면 정확하지만 요금 등급이 오르는지 확인하지 못했다.
+
+### M65 — 통계 탭 (2026-12-27)
+
+일곱 번째 탭. 말과 식은 `docs/stats-spec.md`에 있다. **숫자는 `stats/tripStats` 하나가 주고 화면은 다시 세지
+않는다.** 카드의 돈은 저장하지 않고 결산과 같은 함수로 센다. 「따로 있던 외화」의 값(`saved.separate`)은
+`saved.lines`에 없으므로 모은 돈에 한 줄을 따로 세워야 합이 맞는다. **그래프의 항목별은 쓴 돈 전부이고, 아래
+칸별은 일정에 넣은 카드만이다.** 두 숫자가 다른 것은 잘못이 아니다. 막대는 결산과 같은 `common/AmountBar`다.
+
+**적은 돈은 최상위 맵이 아니라 `Trip.funds`에 있다.** 옛 빌드는 모르는 최상위 키를 버리지만 여행 객체의 모르는
+필드는 지킨다. 병합은 줄마다 LWW이고 `trip.updatedAt`은 밀지 않는다. 밀면 여행 이름을 바꾼 사람과 돈을 적은
+사람 중 하나가 진다. 지우기는 `deletedAt` 도장이고, 되돌리기는 스냅샷이 아니라 `restoreFund`다. 그 사이에
+적은 줄이 남아야 해서다.
+
+**탭 이름은 넘치지 않고 「여…」로 줄어든다.** 그래서 문서의 `scrollWidth`로는 잡히지 않는다. 1024px에서
+동기화와 AI를 켜고 이름마다 재는 시험이 `stats.spec`에 있다. 여덟 번째 탭은 이 줄에 들어가지 않는다.
+
+시작 달과 끝 달은 목록에서 고른다. `type="month"`는 데스크톱 사파리와 파이어폭스에서 그냥 글자 칸이 된다.
+
+`updateSheetFlights`는 ✈️ 카드를 지우고 새로 만들어 지출과 메모를 버리고 있었다. 이제 같은 방향의 카드를
+고쳐 쓴다.
 
 ## 6. 보류/백로그 (토론·검수에서 합의된 순서)
 

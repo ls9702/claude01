@@ -16,6 +16,9 @@
  *    every `*Order` array is reconciled against what actually survived.
  * 5. Tombstones older than {@link TOMBSTONE_TTL_MS} are pruned.
  *
+ * Two things are folded finer than the entity they sit in: a {@link DrawPage}'s
+ * elements and a {@link Trip}'s `funds`, each by its own `updatedAt`.
+ *
  * Pure and deterministic: same inputs (and same `now`) → structurally identical
  * output, and `merge(a, merge(a, b))` equals `merge(a, b)`.
  *
@@ -30,6 +33,7 @@ import type {
   Day,
   DrawElement,
   DrawPage,
+  FundEntry,
   Id,
   MemoMessage,
   Millis,
@@ -316,6 +320,41 @@ function mergeDrawPages(
   return out;
 }
 
+/**
+ * 두 여행의 자금을 항목마다 LWW로 겹친다 (M65). 지운 지 {@link TOMBSTONE_TTL_MS}가
+ * 지난 것은 걷고, 남는 것이 없으면 `undefined`다 — 빈 맵은 헛푸시를 부른다.
+ */
+function mergeFunds(
+  local: Record<Id, FundEntry> | undefined,
+  remote: Record<Id, FundEntry> | undefined,
+  now: Millis,
+): Record<Id, FundEntry> | undefined {
+  const out = mergeMap(local ?? {}, remote ?? {});
+  for (const [id, entry] of Object.entries(out)) {
+    if (entry.deletedAt !== undefined && now - entry.deletedAt > TOMBSTONE_TTL_MS) delete out[id];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * 여행은 통째로 LWW지만 `funds`만은 양쪽에서 모은다 (M65). 자금을 모르는 옛 빌드의
+ * 여행이 이기더라도, 자금을 가진 기기가 하나 남아 있으면 여기서 되살아난다.
+ */
+function mergeTrips(
+  local: Record<Id, Trip>,
+  remote: Record<Id, Trip>,
+  now: Millis,
+): Record<Id, Trip> {
+  const out = mergeMap(local, remote);
+  for (const [id, trip] of Object.entries(out)) {
+    if (!local[id]?.funds && !remote[id]?.funds) continue;
+    const { funds: _winner, ...shell } = trip;
+    const funds = mergeFunds(local[id]?.funds, remote[id]?.funds, now);
+    out[id] = funds ? { ...shell, funds } : shell;
+  }
+  return out;
+}
+
 /** Mutable working copy of the merged workspace, plus the live tombstone map. */
 interface Draft {
   trips: Record<Id, Trip>;
@@ -567,7 +606,7 @@ export function workspaceEquals(a: Workspace, b: Workspace): boolean {
  */
 export function merge(local: Workspace, remote: Workspace, now: Millis = Date.now()): Workspace {
   const draft: Draft = {
-    trips: mergeMap(local.trips, remote.trips),
+    trips: mergeTrips(local.trips, remote.trips, now),
     sheets: mergeMap(local.sheets, remote.sheets),
     columns: mergeMap(local.columns, remote.columns),
     cards: mergeMap(local.cards, remote.cards),

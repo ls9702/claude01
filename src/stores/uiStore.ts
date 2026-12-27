@@ -2,10 +2,18 @@ import { create } from 'zustand';
 import type { Workspace } from '../types/models';
 import { loadActiveIds, saveActiveIds, validActiveIds } from './uiPersist';
 
-/** The six top-level tabs: 여행 / 보드 / 일정 / 지도 / 메모 / 드로우. */
-export type TabId = 'trips' | 'board' | 'timeline' | 'map' | 'memo' | 'draw';
+/** The seven top-level tabs: 여행 / 보드 / 일정 / 지도 / 메모 / 드로우 / 통계. */
+export type TabId = 'trips' | 'board' | 'timeline' | 'map' | 'memo' | 'draw' | 'stats';
 
-export const TAB_IDS: readonly TabId[] = ['trips', 'board', 'timeline', 'map', 'memo', 'draw'];
+export const TAB_IDS: readonly TabId[] = [
+  'trips',
+  'board',
+  'timeline',
+  'map',
+  'memo',
+  'draw',
+  'stats',
+];
 
 /** Korean labels shown in the tab bar. */
 export const TAB_LABELS: Record<TabId, string> = {
@@ -14,10 +22,10 @@ export const TAB_LABELS: Record<TabId, string> = {
   timeline: '일정',
   map: '지도',
   memo: '메모',
-  // 드로우 (M52a) — 앞의 다섯이 두 글자라 여기만 세 글자다. 320px에서 여섯 칸이
-  // 넘치지 않는 것은 `TabBar`가 이 칸에만 한 단계 작은 활자를 주기 때문이고,
-  // 그 사실은 `viewportfit.spec`가 폭 셋에서 지킨다.
+  // 드로우 (M52a) — 여기만 세 글자다. 320px의 일곱 칸(45px)에도 들어가는 것은
+  // `stats.spec`이 이름마다 재서 지킨다.
   draw: '드로우',
+  stats: '통계',
 };
 
 export const isTabId = (value: string): value is TabId =>

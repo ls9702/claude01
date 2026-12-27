@@ -37,7 +37,7 @@ const UI = {
 };
 
 /** 채운 모양이 필요한 UI 아이콘 — 활성 탭과 지도 토글. */
-const UI_FILL = ['pin', 'luggage', 'board', 'calendar', 'map', 'chat', 'palette', 'star', 'airplane', 'noodles'];
+const UI_FILL = ['pin', 'luggage', 'board', 'calendar', 'map', 'chat', 'palette', 'chart', 'star', 'airplane', 'noodles'];
 
 /** 카테고리 칸에 저장된 이모지 → 표지판 글리프. 키는 저장된 값 그대로다. */
 const CATEGORY = {

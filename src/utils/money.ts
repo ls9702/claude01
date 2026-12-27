@@ -28,10 +28,27 @@ const SUFFIX: Record<string, string> = {
  */
 export function formatBudget(amount: number, currency: string): string {
   if (!Number.isFinite(amount)) return '';
-  const value = Math.round(amount).toLocaleString('ko-KR');
+  return withUnit(Math.round(amount).toLocaleString('ko-KR'), currency);
+}
+
+function withUnit(value: string, currency: string): string {
   const code = (currency || 'KRW').toUpperCase();
   const suffix = SUFFIX[code];
   return suffix ? `${value}${suffix}` : `${value} ${code}`;
+}
+
+/**
+ * `formatRate(9.12, 'JPY', 'KRW')` → `"1엔 = 9.12원"`.
+ *
+ * 1보다 작은 환율은 유효 숫자로 자른다 — 1동은 0.0553원이라 소수 둘째 자리에서
+ * 자르면 다른 환율이 된다.
+ */
+export function formatRate(rate: number, from: string, to: string): string {
+  const value = rate.toLocaleString(
+    'ko-KR',
+    rate < 1 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 2 },
+  );
+  return `${withUnit('1', from)} = ${withUnit(value, to)}`;
 }
 
 /**

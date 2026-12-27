@@ -6,6 +6,7 @@ import {
   formatBudget,
   formatCompactAmount,
   formatLocalAmount,
+  formatRate,
   formatSymbolAmount,
   hasLocalRate,
   isValidBudget,
@@ -14,6 +15,17 @@ import {
   toLocalAmount,
 } from './money';
 import { formatClock, formatDuration, formatStamp } from './time';
+
+describe('formatRate', () => {
+  it('외화 1단위의 값을 말한다', () => {
+    expect(formatRate(9.12, 'JPY', 'KRW')).toBe('1엔 = 9.12원');
+    expect(formatRate(1380, 'USD', 'KRW')).toBe('1 USD = 1,380원');
+  });
+
+  it('1보다 작은 환율은 유효 숫자로 자른다', () => {
+    expect(formatRate(0.05534, 'JPY', 'KRW')).toBe('1엔 = 0.0553원');
+  });
+});
 
 describe('formatDuration', () => {
   it('formats minutes the Korean way', () => {

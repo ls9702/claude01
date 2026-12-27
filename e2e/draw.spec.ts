@@ -12,7 +12,7 @@ import { startMockApi, type MockApi } from './mock-api';
  * 3. **폰의 손가락** — 한 손가락은 그리고 **두 손가락은 팬/줌**이다(페이지가
  *    확대되는 것이 아니라 캔버스의 배율이 바뀐다). Pixel 5 컨텍스트에서 CDP
  *    터치로 확인한다 — 데스크톱 컨텍스트에서는 재현되지 않는 것이 M51의 교훈이다.
- * 4. **탭 줄이 넘치지 않는다** — 여섯 칸이 320/360/384에서 화면을 밀지 않는다.
+ * 4. **탭 줄이 넘치지 않는다** — 일곱 칸이 320/360/384에서 화면을 밀지 않는다.
  *
  * 그리고 마지막 하나: 목 서버를 사이에 둔 **두 기기가 같은 페이지에 동시에**
  * 그리면 두 획이 다 남는다(`sync/merge`의 요소 단위 LWW를 화면 끝에서 확인).
@@ -398,7 +398,7 @@ test.describe('폰 (Pixel 5)', () => {
   });
 
   for (const width of [320, 360, 384]) {
-    test(`${width}px — 탭 여섯 칸이 화면을 넘지 않는다`, async ({ page }) => {
+    test(`${width}px — 탭 일곱 칸이 화면을 넘지 않는다`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 });
       await page.goto('/');
       await createTrip(page, '오사카 탭바');
@@ -415,9 +415,9 @@ test.describe('폰 (Pixel 5)', () => {
       );
 
       const tabs = page.getByTestId('tab-bar').getByRole('tab');
-      await expect(tabs).toHaveCount(6);
-      // 여섯 칸 전부가 화면 안에서 끝난다.
-      for (let i = 0; i < 6; i += 1) {
+      await expect(tabs).toHaveCount(7);
+      // 일곱 칸 전부가 화면 안에서 끝난다.
+      for (let i = 0; i < 7; i += 1) {
         const cell = await tabs.nth(i).boundingBox();
         expect(cell!.x + cell!.width, `${width}px: ${i}번째 탭이 화면을 넘는다`).toBeLessThanOrEqual(
           fit.visualWidth + 1,

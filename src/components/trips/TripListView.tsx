@@ -139,6 +139,12 @@ export default function TripListView() {
     setTab('board');
   };
 
+  const openStats = (tripId: string) => {
+    setDialog(null);
+    setActiveTrip(tripId);
+    setTab('stats');
+  };
+
   const confirmDelete = () => {
     if (dialog?.kind !== 'delete') return;
     const { id, title } = dialog.trip;
@@ -319,6 +325,7 @@ export default function TripListView() {
         <TripRecapSheet
           trip={dialog.trip}
           onOpenCard={(cardId) => openCardOnBoard(dialog.trip.id, cardId)}
+          onOpenStats={() => openStats(dialog.trip.id)}
           onClose={() => setDialog(null)}
         />
       ) : null}

@@ -13,6 +13,7 @@ import {
   type BackupFile,
 } from './exportImport';
 import { merge, workspaceEquals } from './merge';
+import { onlyTrips } from './tripSubset';
 
 const AT = new Date('2026-03-07T10:20:30+09:00').getTime();
 
@@ -100,6 +101,40 @@ describe('내보내기 → 가져오기 왕복', () => {
     const workspace = populated();
     const restored = deserializeBackup(serializeBackup(workspace, AT));
     expect(restored).toEqual(workspace);
+  });
+
+  it('여행의 자금도 왕복하고, 두 번 넣어도 그대로다 (M65)', () => {
+    const ws = populated();
+    ws.trips.t1.funds = {
+      f1: {
+        id: 'f1',
+        kind: 'save',
+        amount: 200_000,
+        by: 'song',
+        monthly: { from: '2026-03', day: 31, until: '2026-05' },
+        createdAt: 1_000,
+        updatedAt: 1_000,
+      },
+      f2: {
+        id: 'f2',
+        kind: 'exchange',
+        received: 100_000,
+        receivedCurrency: 'JPY',
+        separate: true,
+        createdAt: 1_000,
+        updatedAt: 1_000,
+      },
+    };
+    const back = deserializeBackup(serializeBackup(ws, AT));
+    expect(back).toEqual(ws);
+    expect(workspaceEquals(merge(ws, back), ws)).toBe(true);
+
+    // 여행만 골라 가져와도 자금은 그 여행과 함께 온다.
+    ws.trips.t2 = { ...ws.trips.t1, id: 't2', columnOrder: [], sheetOrder: [], funds: undefined };
+    const file = deserializeBackup(serializeBackup(ws, AT));
+    const picked = merge(emptyWorkspace(), onlyTrips(file, new Set(['t1'])));
+    expect(Object.keys(picked.trips)).toEqual(['t1']);
+    expect(picked.trips.t1.funds).toEqual(ws.trips.t1.funds);
   });
 
   it('봉투에 exportedAt과 workspace를 담는다', () => {

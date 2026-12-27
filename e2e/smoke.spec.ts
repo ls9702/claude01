@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-test('앱이 뜨고 탭 6개가 보인다', async ({ page }) => {
+test('앱이 뜨고 탭 7개가 보인다', async ({ page }) => {
   await page.goto('/');
 
   const tabBar = page.getByTestId('tab-bar');
   await expect(tabBar).toBeVisible();
-  // M52a — 드로우가 여섯 번째 탭으로 붙었다.
-  await expect(tabBar.getByRole('tab')).toHaveCount(6);
+  // M65 — 통계가 일곱 번째 탭으로 붙었다.
+  await expect(tabBar.getByRole('tab')).toHaveCount(7);
   // Each tab renders an icon + its Korean label.
   await expect(tabBar.getByRole('tab')).toContainText([
     '여행',
@@ -15,8 +15,9 @@ test('앱이 뜨고 탭 6개가 보인다', async ({ page }) => {
     '지도',
     '메모',
     '드로우',
+    '통계',
   ]);
-  for (const id of ['trips', 'board', 'timeline', 'map', 'memo', 'draw']) {
+  for (const id of ['trips', 'board', 'timeline', 'map', 'memo', 'draw', 'stats']) {
     await expect(tabBar.getByTestId(`tab-${id}`)).toBeVisible();
   }
 

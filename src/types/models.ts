@@ -67,8 +67,46 @@ export interface Trip {
    * Optional and additive — `schemaVersion`은 그대로 1이다.
    */
   drawPageOrder?: Id[];
+  /**
+   * 이 여행의 자금 — 모은 돈, 카드가 없는 지출, 환전 (M65).
+   *
+   * 최상위 맵이 아니라 여행 안에 있는 이유: 옛 빌드는 모르는 최상위 키를
+   * 편집과 병합에서 버리지만, 여행 객체의 모르는 필드는 그대로 옮긴다.
+   *
+   * 합치기는 항목마다 따로다(`sync/merge`의 `mergeFunds`). 그래서 자금 편집은
+   * {@link Trip.updatedAt}을 밀지 않는다 — 밀면 같은 때 여행 이름을 바꾼 사람이
+   * 진다.
+   *
+   * Optional and additive — 하나도 적지 않은 여행에는 키가 없다.
+   */
+  funds?: Record<Id, FundEntry>;
   createdAt: Millis;
   updatedAt: Millis;
+}
+
+/** 여행의 자금 한 줄 (M65). */
+export interface FundEntry {
+  id: Id;
+  /** 모르는 값은 화면에도 합계에도 없는 것으로 친다. */
+  kind: 'save' | 'spend' | 'exchange';
+  /** 기준 통화. `exchange`에서는 낸 돈이고, 비어 있을 수 있다. */
+  amount?: number;
+  label?: string;
+  /** `YYYY-MM-DD`. 매월 항목에는 없다. */
+  date?: string;
+  /** 자리 id. 없으면 「함께」. */
+  by?: string;
+  /** `save` 전용. `from`·`until`은 `YYYY-MM`. */
+  monthly?: { from: string; day: number; until?: string };
+  /** `exchange` 전용 — 받은 외화. */
+  received?: number;
+  receivedCurrency?: string;
+  /** `exchange` 전용 — 모은 돈에서 바꾼 것이 아니라 따로 있던 돈. */
+  separate?: true;
+  createdAt: Millis;
+  updatedAt: Millis;
+  /** 지운 시각. 톰스톤이 아니다 ({@link DrawPage.deletedAt}과 같다). */
+  deletedAt?: Millis;
 }
 
 /** One flight of a sheet's outbound/inbound pair. */

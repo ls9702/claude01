@@ -11,6 +11,7 @@ import TimelineView from '../timeline/TimelineView';
 import MapView from '../map/MapView';
 import MemoView from '../memo/MemoView';
 import DrawView from '../draw/DrawView';
+import StatsView from '../stats/StatsView';
 import Icon from '../common/Icon';
 import ErrorBoundary from '../common/ErrorBoundary';
 import NoticeBanner from '../common/NoticeBanner';
@@ -26,8 +27,10 @@ const VIEWS: Record<TabId, () => React.JSX.Element> = {
   timeline: TimelineView,
   map: MapView,
   memo: MemoView,
-  // 드로우 (M52a) — 여섯 번째 탭.
+  // 드로우 (M52a).
   draw: DrawView,
+  // 통계 (M65).
+  stats: StatsView,
 };
 
 /** Minimal splash shown until IndexedDB rehydration completes. */

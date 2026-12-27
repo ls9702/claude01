@@ -10,14 +10,17 @@ import {
 } from '../../utils/flights';
 import { formatBudget } from '../../utils/money';
 import { cardSpent, tripCardIds, tripSpend, unplacedSpend } from '../../utils/spend';
-import { CardSign, CardTitleText, EmojiIcon } from '../common/Icon';
+import AmountBar from '../common/AmountBar';
+import Icon, { CardSign, CardTitleText, EmojiIcon } from '../common/Icon';
 import Sheet from '../common/Sheet';
-import { SECTION_TITLE_CLASS } from '../common/formStyles';
+import { SECONDARY_BUTTON_CLASS, SECTION_TITLE_CLASS } from '../common/formStyles';
 
 interface TripRecapSheetProps {
   trip: Trip;
   /** Hands a card to the 보드 tab, which opens its edit sheet. */
   onOpenCard: (cardId: Id) => void;
+  /** 이 여행의 통계 탭으로 간다 (M65). */
+  onOpenStats: () => void;
   onClose: () => void;
 }
 
@@ -40,7 +43,12 @@ interface CategoryTotal {
  * **not** here: a per-day bar chart and a 텍스트 복사 button; both were cut in
  * the design debate as noise on a phone screen.
  */
-export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapSheetProps) {
+export default function TripRecapSheet({
+  trip,
+  onOpenCard,
+  onOpenStats,
+  onClose,
+}: TripRecapSheetProps) {
   const workspace = useWorkspaceStore((s) => s.workspace);
 
   const totals = useMemo(() => tripSpend(workspace, trip.id), [workspace, trip.id]);
@@ -105,20 +113,7 @@ export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapS
           {formatBudget(row.amount, trip.currency)}
         </span>
       </div>
-      <div
-        className={`mt-1 h-2 overflow-hidden rounded-full ${
-          row.spent ? 'bg-sunken' : 'bg-transparent ring-1 ring-line ring-inset'
-        }`}
-      >
-        {row.spent ? (
-          <div
-            className="h-full rounded-full bg-inverse"
-            style={{
-              width: `${categoryMax > 0 ? Math.max((row.amount / categoryMax) * 100, 4) : 0}%`,
-            }}
-          />
-        ) : null}
-      </div>
+      <AmountBar amount={row.amount} max={categoryMax} hollow={!row.spent} />
     </li>
   );
 
@@ -284,6 +279,16 @@ export default function TripRecapSheet({ trip, onOpenCard, onClose }: TripRecapS
             </ul>
           )}
         </section>
+
+        <button
+          type="button"
+          data-testid="recap-open-stats"
+          onClick={onOpenStats}
+          className={`${SECONDARY_BUTTON_CLASS} w-full`}
+        >
+          <Icon name="chart" size={16} />
+          통계에서 보기
+        </button>
       </div>
     </Sheet>
   );

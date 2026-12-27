@@ -18,22 +18,22 @@ const TAB_ICONS: Record<TabId, IconName> = {
   map: 'map',
   memo: 'chat',
   draw: 'palette',
+  stats: 'chart',
 };
 
 /**
  * Bottom tab bar on mobile; a top bar from `lg` (≥1024px) up.
  *
- * **The tab row holds tabs and nothing else** (M9 §3.3): exactly six cells
- * (four until 메모 arrived in M21, five until 드로우 in M52a), six
- * `role="tab"`s. The sync indicator is
- * not a tab, so on desktop it lives in a utility zone pushed to the right, and
+ * **The tab row holds tabs and nothing else** (M9 §3.3): exactly seven
+ * cells, seven `role="tab"`s (드로우 joined in M52a, 통계 in M65). The sync
+ * indicator is not a tab, so on desktop it lives in a utility zone pushed to the right, and
  * on mobile each view renders it above its own content instead. (백업 경고는
  * M26부터 동기화 설정 시트 안에만 있다.)
  *
  * The one thing a tab is allowed to carry is news about itself: 메모 wears the
  * count of lines the other person wrote and this person has not read (M24).
- * It rides *inside* the tab's own button, so the row is still six cells and
- * six `role="tab"`s.
+ * It rides *inside* the tab's own button, so the row is still seven cells
+ * and seven `role="tab"`s.
  */
 export default function TabBar() {
   const activeTab = useUiStore((s) => s.activeTab);
@@ -71,10 +71,10 @@ export default function TabBar() {
         'lg:pt-[env(safe-area-inset-top)]',
       ].join(' ')}
     >
-      {/* 여섯 칸 (M52a). `lg` 아래에서는 균등 격자라 한 칸이 화면 폭의 1/6이고,
-          가장 긴 「드로우」(33px)도 320px 화면의 한 칸(53px)에 들어간다. 활자는
-          여섯이 모두 같다 — 하나만 작으면 그 칸만 아래로 처져 보인다. */}
-      <div className="mx-auto grid max-w-3xl grid-cols-6 lg:flex lg:h-14 lg:max-w-none lg:items-center lg:gap-1 lg:px-4">
+      {/* 일곱 칸 (M65). `lg` 아래에서는 균등 격자라 한 칸이 화면 폭의 1/7이고,
+          가장 긴 「드로우」(33px)도 320px 화면의 한 칸(45px)에 들어간다. 활자는
+          일곱이 모두 같다 — 하나만 작으면 그 칸만 아래로 처져 보인다. */}
+      <div className="mx-auto grid max-w-3xl grid-cols-7 lg:flex lg:h-14 lg:max-w-none lg:items-center lg:gap-1 lg:px-4">
         {/* 로고는 첫 화면으로 가는 문이다. 폰에는 없다 — 아래쪽 바의 첫 칸이 여행이다. */}
         <button
           type="button"
@@ -109,7 +109,9 @@ export default function TabBar() {
               className={[
                 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-1 text-micro',
                 'transition-colors duration-[140ms] ease-quick',
-                'lg:h-9 lg:flex-row lg:gap-2 lg:rounded-full lg:px-4 lg:text-label',
+                // 1024px에서 동기화와 AI를 켜면 오른쪽 유틸 존이 300px이다. 여백이
+                // `px-4`면 일곱 이름이 모두 「여…」로 잘린다.
+                'lg:h-9 lg:flex-row lg:gap-2 lg:rounded-full lg:px-3 lg:text-label xl:px-4',
                 active
                   ? 'text-ink lg:bg-inverse lg:text-surface'
                   : 'text-ink-faint hover:text-ink-muted lg:text-ink-muted lg:hover:bg-sunken',
