@@ -289,6 +289,24 @@ const CANNED_CHAT: [string, Record<string, unknown> & { text: string }][] = [
   ],
   ['담아', { text: '이런 곳은 어때요?', cards: CANNED_SUGGESTIONS.suggestions }],
   [
+    '당고',
+    {
+      text: '벳푸역에서 가까운 곳부터 골랐어요.',
+      cards: [
+        {
+          title: '카페 슈(당고·족욕)',
+          columnName: '식사',
+          memo: '족욕하면서 먹을 수 있어요',
+          place: 'cafe SHU',
+          address: '別府市楠町19-15 MURE Beppu 1F',
+        },
+        { title: '차로혼포 본점', columnName: '식사', place: '和菓子処 茶郎本舗 本店' },
+        { title: '당고 예약하기', columnName: '할 일', place: 'cafe SHU' },
+        { title: '바닷가 산책', columnName: '볼거리' },
+      ],
+    },
+  ],
+  [
     '결제했',
     {
       text: '결제한 금액을 지출로 적어 두세요.',

@@ -216,6 +216,18 @@ describe('parseSuggestions', () => {
     expect(row.budget).toBeUndefined();
   });
 
+  it('지도에서 찾을 이름과 주소를 읽고, 빈 것은 없는 것으로 친다', () => {
+    const rows = parseSuggestions({
+      suggestions: [
+        { title: '카페 슈', columnName: '식사', place: ' cafe SHU ', address: '別府市楠町19-15' },
+        { title: '산책', columnName: '볼거리', place: ' ', address: 7 },
+      ],
+    });
+    expect(rows[0]).toMatchObject({ place: 'cafe SHU', address: '別府市楠町19-15' });
+    expect(rows[1].place).toBeUndefined();
+    expect(rows[1].address).toBeUndefined();
+  });
+
   it('drops rows with no usable title', () => {
     const rows = parseSuggestions({ suggestions: [{ columnName: '식사' }, { title: '  ' }, null, 7] });
     expect(rows).toEqual([]);
@@ -378,6 +390,18 @@ describe('buildChatContext', () => {
     expect(context).toContain('일행: 3명');
     expect(context).toContain('- 식사 (체크리스트): (카드 없음)');
     expect(context).toContain('- 볼거리: ');
+  });
+
+  it('위치가 없는 카드를 따로 말하고, 체크리스트와 공항이 있는 항공편은 뺀다', () => {
+    const ws = scaffold();
+    addCard(ws, 'c-see', 'k1', '유니버설', { location: NAMBA });
+    addCard(ws, 'c-see', 'k2', '카페 슈');
+    addCard(ws, 'c-eat', 'k3', '환전');
+    expect(buildChatContext(ws, 't1', 's1', 2, NOW)).toContain('위치가 없는 카드: 카페 슈, 환전');
+    ws.columns['c-eat'].todo = true;
+    expect(buildChatContext(ws, 't1', 's1', 2, NOW)).toContain('위치가 없는 카드: 카페 슈\n');
+    ws.cards.k2.location = NAMBA;
+    expect(buildChatContext(ws, 't1', 's1', 2, NOW)).not.toContain('위치가 없는 카드');
   });
 
   it('메모·코멘트는 싣지 않는다', () => {

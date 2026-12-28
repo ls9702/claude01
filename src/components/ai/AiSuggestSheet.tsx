@@ -8,6 +8,7 @@ import {
   type AiSuggestion,
 } from '../../ai/prompts';
 import { useProfileDefs } from '../../profile/profile';
+import { locateCard, spotToAdd } from '../../stores/cardPlaces';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { BoardColumn, Id } from '../../types/models';
 import Icon from '../common/Icon';
@@ -40,8 +41,8 @@ export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClos
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<AiSuggestion[] | null>(null);
-  /** Indices already pressed. A second press must not make a second card. */
-  const [added, setAdded] = useState<Set<number>>(new Set());
+  /** Row index → the card it became. A second press must not make a second card. */
+  const [added, setAdded] = useState<ReadonlyMap<number, Id>>(new Map());
 
   const columns = useMemo(
     () =>
@@ -62,7 +63,7 @@ export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClos
       });
       const rows = parseSuggestions(result.json);
       setSuggestions(rows);
-      setAdded(new Set());
+      setAdded(new Map());
       if (rows.length === 0) setError('추천을 받지 못했어요. 다시 시도해 주세요.');
     } catch (err) {
       setSuggestions(null);
@@ -72,44 +73,30 @@ export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClos
     }
   };
 
-  /** Puts one suggestion on the board. Returns whether it actually landed. */
-  const addOne = (suggestion: AiSuggestion, index: number): boolean => {
-    if (added.has(index)) return false;
-    const column = matchColumn(columns, suggestion.columnName);
-    if (!column) {
-      setError('보드에 칸이 없어요. 먼저 칸을 만들어 주세요.');
-      return false;
-    }
-
-    const id = addCard(tripId, column.id, {
-      title: suggestion.title,
-      memo: suggestion.memo,
-      defaultDurationMin: suggestion.durationMin,
-      budget: suggestion.budget,
-    });
-    if (!id) return false;
-
-    setAdded((current) => new Set(current).add(index));
-    return true;
-  };
-
-  const addAll = (): void => {
-    if (!suggestions) return;
+  /** Puts the rows on the board, and has the map look up where each one is (M67). */
+  const add = (rows: [number, AiSuggestion][]): void => {
     // One pass, one `setAdded` — adding nine cards should not re-render nine
     // times, and `addCard` already batches into one workspace revision each.
-    const landed = new Set(added);
-    suggestions.forEach((suggestion, index) => {
-      if (landed.has(index)) return;
+    const landed = new Map(added);
+    for (const [index, suggestion] of rows) {
       const column = matchColumn(columns, suggestion.columnName);
-      if (!column) return;
-      const id = addCard(tripId, column.id, {
-        title: suggestion.title,
-        memo: suggestion.memo,
-        defaultDurationMin: suggestion.durationMin,
-        budget: suggestion.budget,
-      });
-      if (id) landed.add(index);
-    });
+      if (!column) {
+        setError('보드에 칸이 없어요. 먼저 칸을 만들어 주세요.');
+        return;
+      }
+      const id =
+        workspace.cards[landed.get(index) ?? '']?.id ??
+        addCard(tripId, column.id, {
+          title: suggestion.title,
+          memo: suggestion.memo,
+          defaultDurationMin: suggestion.durationMin,
+          budget: suggestion.budget,
+        });
+      if (!id) continue;
+      landed.set(index, id);
+      const spot = spotToAdd(workspace, suggestion, column.id, workspace.cards[id]);
+      if (spot) locateCard(id, spot);
+    }
     setAdded(landed);
   };
 
@@ -127,7 +114,7 @@ export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClos
             <button
               type="button"
               data-testid="ai-suggest-add-all"
-              onClick={addAll}
+              onClick={() => add([...suggestions.entries()].filter(([index]) => !added.has(index)))}
               disabled={allAdded}
               className={SECONDARY_BUTTON_CLASS}
             >
@@ -180,19 +167,17 @@ export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClos
 
         {suggestions && suggestions.length > 0 ? (
           <ul className="space-y-2">
-            {suggestions.map((suggestion, index) => {
-              return (
-                <SuggestionRow
-                  key={`${suggestion.title}-${index}`}
-                  suggestion={suggestion}
-                  index={index}
-                  column={matchColumn(columns, suggestion.columnName)}
-                  currency={currency}
-                  added={added.has(index)}
-                  onAdd={() => addOne(suggestion, index)}
-                />
-              );
-            })}
+            {suggestions.map((suggestion, index) => (
+              <SuggestionRow
+                key={`${suggestion.title}-${index}`}
+                suggestion={suggestion}
+                index={index}
+                column={matchColumn(columns, suggestion.columnName)}
+                card={workspace.cards[added.get(index) ?? '']}
+                currency={currency}
+                onAdd={() => add([[index, suggestion]])}
+              />
+            ))}
           </ul>
         ) : null}
 

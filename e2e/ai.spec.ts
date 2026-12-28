@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { installFakeGoogle, type FakeGoogleState, type FakePlacesByQuery } from './fake-google';
 import { startMockApi, type MockApi } from './mock-api';
 
 /**
@@ -183,6 +184,31 @@ test('「모두 추가」는 칸을 못 찾은 제안도 첫 칸에 넣는다', 
   ).toHaveCount(1);
 });
 
+test('추천을 모두 추가하면 이름이 있는 곳마다 구글에서 위치를 찾는다', async ({ page }) => {
+  const place = (displayName: string) => [{ displayName, formattedAddress: '일본 오사카시', lat: 34.66, lng: 135.5 }];
+  await useGoogle(page, { '一蘭 道頓堀店': place('이치란'), 'ガンダムベース': place('건담 베이스') });
+  await page.route('**/ai.php', async (route) => {
+    const response = await route.fetch();
+    if (route.request().method() !== 'POST') return route.fulfill({ response });
+    const body = (await response.json()) as { json: { suggestions: Record<string, unknown>[] } };
+    body.json.suggestions[0].place = '一蘭 道頓堀店 大阪';
+    body.json.suggestions[1].place = 'ガンダムベース 大阪';
+    return route.fulfill({ response, json: body });
+  });
+  await page.goto('/');
+  await createTrip(page, '오사카');
+  await configureSync(page);
+  await enableAi(page);
+  await page.getByTestId('ai-suggest-open').click();
+  await page.getByTestId('ai-suggest-run').click();
+  await page.getByTestId('ai-suggest-add-all').click();
+
+  const places = page.getByTestId('ai-suggestion-place');
+  await expect(places).toHaveText(['이치란, 일본 오사카시', '건담 베이스, 일본 오사카시']);
+  await expect(page.getByTestId('ai-suggestion-add')).toHaveText(['추가됨', '추가됨', '추가됨']);
+  expect(await googleQueries(page)).toEqual(['一蘭 道頓堀店 大阪', 'ガンダムベース 大阪']);
+});
+
 /** 보드에서 AI 대화를 연다 — 동기화와 AI를 켠 여행 하나를 만들고. */
 async function openChat(page: Page): Promise<void> {
   await page.goto('/');
@@ -361,6 +387,78 @@ test('대화에서 내민 카드를 보드에 담는다', async ({ page }) => {
   await page.getByTestId('ai-ask-open').click();
   await page.getByTestId('ai-chat-open').click();
   await expect(page.getByTestId('ai-suggestion-add').first()).toBeDisabled();
+});
+
+/** 구글 키가 있는 기기 — 이 앱의 기본이다. `answers`의 열쇠가 질의에 들어 있으면 그 답. */
+async function useGoogle(page: Page, answers: FakePlacesByQuery): Promise<void> {
+  await page.addInitScript(installFakeGoogle);
+  await page.addInitScript((seeded) => {
+    localStorage.setItem('trip-board/gmaps-key', 'test-gmaps-key');
+    (window as unknown as Record<string, unknown>).__tripBoardFakeGooglePlacesByQuery = seeded;
+  }, answers);
+}
+
+const googleQueries = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    (
+      window as unknown as { __tripBoardFakeGoogle: { state: FakeGoogleState } }
+    ).__tripBoardFakeGoogle.state.searches.map((search) => search.textQuery),
+  );
+
+test('대화의 카드를 담으면 구글에서 찾은 위치까지 들어간다', async ({ page }) => {
+  const shu = { displayName: '카페 슈', formattedAddress: '일본 오이타현 벳푸시 구스노키마치 19-15', lat: 33.2776, lng: 131.5049 };
+  await useGoogle(page, { '別府市楠町19-15': [shu] });
+  await openChat(page);
+  await ask(page, '벳푸 당고 맛집 알려줘');
+  const rows = page.getByTestId('ai-suggestion');
+  const place = (index: number) => rows.nth(index).getByTestId('ai-suggestion-place');
+  const add = page.getByTestId('ai-suggestion-add');
+  await expect(rows).toHaveCount(4);
+  await expect(place(0)).toHaveText('別府市楠町19-15 MURE Beppu 1F');
+  // 주소를 모르면 이름을 보이고, 할 일과 정해진 곳이 없는 활동에는 위치 줄이 없다.
+  await expect(place(1)).toHaveText('和菓子処 茶郎本舗 本店');
+  await expect(place(2)).toHaveCount(0);
+  await expect(place(3)).toHaveCount(0);
+
+  await add.nth(0).click();
+  await expect(place(0)).toHaveText('카페 슈, 일본 오이타현 벳푸시 구스노키마치 19-15');
+  await expect(add.nth(0)).toHaveText('추가됨');
+  await add.nth(2).click();
+  await expect(add.nth(2)).toHaveText('추가됨');
+  // 이름과 주소로 한 번이면 된다. 할 일은 찾지 않는다.
+  expect(await googleQueries(page)).toEqual(['cafe SHU, 別府市楠町19-15 MURE Beppu 1F']);
+
+  await page.getByTestId('sheet-close').click();
+  await page.getByTestId('board-card').filter({ hasText: '카페 슈(당고·족욕)' }).click();
+  await expect(page.getByTestId('card-location-address')).toContainText('구스노키마치 19-15');
+});
+
+test('지도에서 못 찾은 카드도 담기고, 위치는 나중에 그 카드에 넣을 수 있다', async ({ page }) => {
+  await page.route('**/nominatim.openstreetmap.org/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+  );
+  api.setAiPlaceMode('empty');
+  await useGoogle(page, {});
+  await openChat(page);
+  await ask(page, '벳푸 당고 맛집 알려줘');
+  const row = page.getByTestId('ai-suggestion').nth(1);
+  const place = row.getByTestId('ai-suggestion-place');
+  const add = row.getByTestId('ai-suggestion-add');
+  await add.click();
+  await expect(place).toHaveAttribute('data-state', 'missed');
+  await expect(add).toHaveText('위치 넣기');
+
+  // 이번에는 구글이 안다. 카드가 둘이 되지 않고 있던 카드에 위치가 들어간다.
+  await page.evaluate(() => {
+    (window as unknown as Record<string, unknown>).__tripBoardFakeGooglePlacesByQuery = {
+      茶郎本舗: [{ displayName: '차로혼포 본점', formattedAddress: '일본 벳푸시 이시가키니시 10-6-5', lat: 33.3, lng: 131.48 }],
+    };
+  });
+  await add.click();
+  await expect(place).toHaveText('차로혼포 본점, 일본 벳푸시 이시가키니시 10-6-5');
+  await expect(add).toHaveText('추가됨');
+  await page.getByTestId('sheet-close').click();
+  await expect(page.getByTestId('board-card').filter({ hasText: '차로혼포 본점' })).toHaveCount(1);
 });
 
 test('이미 낸 돈은 예산이 아니라 지출로 담기고, 있던 카드에는 지출만 적힌다', async ({ page }) => {

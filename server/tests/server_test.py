@@ -519,7 +519,8 @@ FOUND = {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content
     {"type": "web_search_result", "url": "https://a.example/", "title": "A", "encrypted_content": "zz", "page_age": None}]}
 CARDS = {"type": "tool_use", "id": "toolu_1", "name": "propose_cards", "input": {"cards": [
     {"title": "가이유칸", "columnName": "볼거리", "memo": "수족관", "durationMin": 180, "budget": 27000},
-    {"title": "호텔", "columnName": "숙소", "paid": 311792}, {"title": " ", "columnName": "x"}]}}
+    {"title": "호텔", "columnName": "숙소", "paid": 311792, "place": " 花べっぷ\n", "address": "大分県別府市上田の湯町16-50"},
+    {"title": " ", "columnName": "x", "place": "x"}]}}
 
 
 class Ai(Server):
@@ -682,7 +683,7 @@ class Chatting(Ai):
         self.assertEqual(done["text"], "가이유칸이 좋아요. 실내예요.")
         self.assertEqual(done["citations"], [{"title": "제목", "uri": "https://a.example/"}])
         self.assertEqual(done["cards"], [{"title": "가이유칸", "columnName": "볼거리", "memo": "수족관", "durationMin": 180, "budget": 27000},
-                                         {"title": "호텔", "columnName": "숙소", "paid": 311792}])
+                                         {"title": "호텔", "columnName": "숙소", "place": "花べっぷ", "address": "大分県別府市上田の湯町16-50", "paid": 311792}])
 
         first, second = self.asked
         self.assertEqual([t["name"] for t in first["tools"]], ["web_search", "propose_cards"])

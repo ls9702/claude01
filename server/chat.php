@@ -82,6 +82,8 @@ const SYSTEM_PROMPT = <<<'TEXT'
 - 카드가 있는 답이라면 propose_cards를 먼저 부르고, 글은 그다음에 쓰세요. 카드에 적은 내용을 글에서 되풀이하지 말고 왜 골랐는지만 쓰세요.
 - 돈은 이미 냈는지로 나눕니다. 결제했다, 선결제했다, 사전에 냈다고 한 돈은 paid에, 앞으로 낼 돈은 budget에 적고, 같은 돈을 두 곳에 적지 마세요. paid는 담을 때 지출로 기록됩니다. 둘 다 일행 모두의 몫을 합친 금액입니다.
 - 이미 보드에 있는 카드에 낸 돈을 적어 달라고 하면 그 카드와 똑같은 제목에 paid를 넣어 내미세요. 누르면 새 카드를 만들지 않고 그 카드에 지출이 기록됩니다.
+- 카드에는 지도 위치도 담깁니다. 가게, 명소, 숙소처럼 한곳에 있는 것이면 place에 그곳의 현지 표기 이름을 지점까지 꼭 적고, 확인한 주소가 있으면 address에 현지 표기로 적으세요. 앱이 구글 지도에서 찾아 위치를 넣습니다. 이름만으로도 찾으니 주소를 모르면 address만 비우세요. 주소를 memo나 글에 따로 적지 마세요.
+- 이미 보드에 있는 카드에 위치를 넣어 달라고 하면 그 카드와 똑같은 제목에 place와 address를 넣어 내미세요. 누르면 새 카드를 만들지 않고 그 카드에 위치가 들어갑니다. 앞에서 위치를 넣을 수 없다고 답했더라도 이제는 됩니다. 위치가 없는 카드는 <trip>에 적혀 있습니다. 이미 있는 위치는 바꿀 수 없으니, 바꾸고 싶다고 하면 카드를 열어 위치를 다시 검색하라고 알려 주세요.
 - 체크리스트나 할 일에 넣어 달라고 하면 <trip>에서 「체크리스트」라고 적힌 칸의 이름을 columnName에 쓰세요.
 
 일정을 검토해 달라고 하면 너무 몰린 날, 어색한 순서, 비어 있는 시간, 부담스러운 이동을 살펴 중요한 것부터 3~6가지를 말하세요. 고칠 것이 없으면 없다고 말하세요.
@@ -427,6 +429,12 @@ function clean_cards($raw): array
         if (is_string($row['memo'] ?? null) && trim($row['memo']) !== '') {
             $card['memo'] = mb_substr(trim($row['memo']), 0, 300);
         }
+        foreach (['place' => 100, 'address' => 160] as $key => $max) {
+            $line = is_string($row[$key] ?? null) ? one_line($row[$key]) : '';
+            if ($line !== '') {
+                $card[$key] = mb_substr($line, 0, $max);
+            }
+        }
         if (is_int($row['durationMin'] ?? null) && $row['durationMin'] > 0) {
             $card['durationMin'] = min($row['durationMin'], 1440);
         }
@@ -471,8 +479,10 @@ $request = [
                             'additionalProperties' => false,
                             'required'             => ['title', 'columnName'],
                             'properties'           => [
-                                'title'       => ['type' => 'string', 'description' => '장소나 할 일의 이름만. 지도에서 찾을 수 있게 정확히'],
+                                'title'       => ['type' => 'string', 'description' => '보드에 보일 이름. 장소나 할 일의 이름만 한국어로'],
                                 'columnName'  => ['type' => 'string', 'description' => '<trip>의 보드에 있는 칸 이름 중 하나'],
+                                'place'       => ['type' => 'string', 'description' => '지도에서 찾을 현지 표기 이름, 지점까지. 예: 一蘭 道頓堀店. 한곳에 있는 것이 아니면 비운다'],
+                                'address'     => ['type' => 'string', 'description' => '확인한 현지 표기 주소. 예: 大阪府大阪市中央区宗右衛門町7-18'],
                                 'memo'        => ['type' => 'string', 'description' => '고른 이유나 알아 둘 것 한 문장'],
                                 'durationMin' => ['type' => 'integer', 'description' => '머무는 시간(분)'],
                                 'budget'      => ['type' => 'integer', 'description' => '앞으로 낼 돈. 일행 모두의 합계, <trip>에 적힌 통화'],

@@ -18,6 +18,7 @@
  *    it ours first only teaches it to agree.
  */
 
+import { cardPoint } from '../map/airports';
 import { clip } from '../utils/clip';
 import type { GeoPoint, Id, Workspace } from '../types/models';
 import { dayTitle } from '../timeline/dayLabel';
@@ -86,6 +87,10 @@ export interface AiSuggestion {
   budget?: number;
   /** 이미 낸 돈 — 보드에 담으면 예산이 아니라 지출로 적힌다 (M66). 대화만 준다. */
   paid?: number;
+  /** 지도에서 찾을 현지 표기 이름. 담을 때 이것으로 위치를 찾는다 (M67). */
+  place?: string;
+  /** 현지 표기 주소. 웹에서 확인할 수 있는 대화만 준다 (M67). */
+  address?: string;
 }
 
 /**
@@ -107,6 +112,7 @@ export const SUGGEST_SCHEMA = {
           memo: { type: 'string' },
           durationMin: { type: 'integer' },
           budget: { type: 'integer' },
+          place: { type: 'string' },
         },
         required: ['title', 'columnName'],
         additionalProperties: false,
@@ -119,7 +125,7 @@ export const SUGGEST_SCHEMA = {
 
 /** Standing rules for a 추천 answer. */
 export const SUGGEST_SYSTEM =
-  '당신은 한국인 여행자를 돕는 여행 플래너예요. 모든 값은 한국어로 쓰고, ' +
+  '당신은 한국인 여행자를 돕는 여행 플래너예요. place를 뺀 모든 값은 한국어로 쓰고, ' +
   '실제로 존재하는 장소·활동만 제안해요. columnName은 반드시 주어진 칸 이름 중 ' +
   '하나를 그대로 써요. durationMin은 분 단위 정수, budget은 일행 모두의 예상 비용을 ' +
   '합친 정수예요. 확실하지 않은 값은 아예 넣지 않아요.';
@@ -182,7 +188,8 @@ export function buildSuggestPrompt(
     '- columnName은 위 「보드의 칸」 이름 중 하나를 그대로 골라요.',
     '- memo는 왜 추천하는지 한 줄(40자 이내)로 써요.',
     '- durationMin은 머무는 시간(분), budget은 일행 모두의 예상 비용을 합친 금액이에요. 모르면 생략해요.',
-    '- 모든 글자는 한국어예요.',
+    '- place는 지도에서 찾을 이름이에요. 현지 표기로 지점과 도시까지 써요(예: 一蘭 道頓堀店 大阪). 한곳으로 정해지지 않는 활동이면 생략해요.',
+    '- place 말고는 모두 한국어로 써요.',
   ]);
 }
 
@@ -205,6 +212,8 @@ export function parseSuggestions(json: unknown): AiSuggestion[] {
     const title = typeof item.title === 'string' ? item.title.trim() : '';
     if (!title) continue;
 
+    const line = (value: unknown): string | undefined =>
+      typeof value === 'string' && value.trim() ? value.trim() : undefined;
     const number = (value: unknown): number | undefined =>
       typeof value === 'number' && Number.isFinite(value) && value > 0
         ? Math.round(value)
@@ -213,10 +222,12 @@ export function parseSuggestions(json: unknown): AiSuggestion[] {
     rows.push({
       title,
       columnName: typeof item.columnName === 'string' ? item.columnName.trim() : '',
-      memo: typeof item.memo === 'string' && item.memo.trim() ? item.memo.trim() : undefined,
+      memo: line(item.memo),
       durationMin: number(item.durationMin),
       budget: number(item.budget),
       paid: number(item.paid),
+      place: line(item.place),
+      address: line(item.address),
     });
   }
   return rows;
@@ -318,7 +329,7 @@ export function todayLine(now: Date): string {
 /**
  * 대화의 마지막 질문에 붙는 여행 자료.
  *
- * 보내는 것은 여행 이름·여행지·칸·카드 제목·일정표와 금액 합계뿐이다. **메모·
+ * 보내는 것은 여행 이름·여행지·칸·카드 제목(과 위치가 비었는지)·일정표와 금액 합계뿐이다. **메모·
  * 사진·코멘트는 보내지 않는다** — 예약 번호나 사적인 말이 적히는 자리고, 없어도
  * 물음의 대부분은 답이 된다. 화면(`AiChatSheet`)도 똑같이 그렇게 말하고 있으니
  * 여기에 무언가를 더하면 그 문장도 함께 고친다.
@@ -353,6 +364,17 @@ export function buildChatContext(
     lines.push(
       `- ${column.name}${column.todo ? ' (체크리스트)' : ''}: ${shown || '(카드 없음)'}${rest > 0 ? ` 외 ${rest}개` : ''}`,
     );
+  }
+
+  // 「위치 넣어 줘」에 어느 카드를 다시 내밀어야 하는지 알려면 필요하다 (M67).
+  const unplaced = trip.columnOrder
+    .map((columnId) => workspace.columns[columnId])
+    .filter((column) => column && !column.todo)
+    .flatMap((column) => column.cardOrder.map((cardId) => workspace.cards[cardId]))
+    .filter((card) => card?.title.trim() && !cardPoint(workspace, card))
+    .map((card) => card.title.trim());
+  if (unplaced.length > 0) {
+    lines.push('', `위치가 없는 카드: ${unplaced.slice(0, MAX_CHAT_CARDS_PER_COLUMN).join(', ')}`);
   }
 
   const sheet = buildSheetContext(workspace, sheetId);

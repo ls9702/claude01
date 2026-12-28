@@ -3,6 +3,7 @@ import type { ChatMessage } from '../../ai/chatClient';
 import { parseChatText, type TextSpan } from '../../ai/chatText';
 import type { AiSuggestion } from '../../ai/prompts';
 import { isProfileId, useProfileDef, type ProfileId } from '../../profile/profile';
+import { locateCard, spotToAdd } from '../../stores/cardPlaces';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { BoardColumn, Id } from '../../types/models';
 import Avatar from '../common/Avatar';
@@ -71,7 +72,7 @@ export function ChatText({ text }: { text: string }) {
  * 「추가됨」을 따로 기억하지 않고 **보드에게 묻는다**: 같은 제목의 카드가 이미
  * 있으면 담긴 것이다. 대화를 다시 열어도, 다른 기기에서 열어도 답이 같고, 같은
  * 카드를 두 번 담는 일도 없다. 이미 있는 카드에 낸 돈을 적자는 제안이면 그 금액의
- * 지출이 있는지를 묻는다.
+ * 지출이 있는지를, 위치를 넣자는 제안이면 위치가 있는지를 묻는다.
  */
 function ProposedCards({ cards, tripId }: { cards: AiSuggestion[]; tripId: Id | undefined }) {
   const workspace = useWorkspaceStore((s) => s.workspace);
@@ -102,9 +103,9 @@ function ProposedCards({ cards, tripId }: { cards: AiSuggestion[]; tripId: Id | 
               suggestion={card}
               index={index}
               column={column}
+              card={existing}
               currency={trip?.currency ?? 'KRW'}
-              added={existing !== undefined && recorded}
-              action={existing ? '지출 기록' : undefined}
+              recorded={recorded}
               onAdd={() => {
                 if (!trip || !column) return;
                 const cardId =
@@ -115,7 +116,10 @@ function ProposedCards({ cards, tripId }: { cards: AiSuggestion[]; tripId: Id | 
                     defaultDurationMin: card.durationMin,
                     budget: card.budget,
                   });
-                if (cardId && paid) addExpense(cardId, paid, '사전 결제');
+                if (!cardId) return;
+                if (paid && !recorded) addExpense(cardId, paid, '사전 결제');
+                const spot = spotToAdd(workspace, card, existing?.columnId ?? column.id, existing);
+                if (spot) locateCard(cardId, spot);
               }}
             />
           );
