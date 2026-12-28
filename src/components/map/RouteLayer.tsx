@@ -9,6 +9,7 @@ import {
   legMidpoint,
   type DayRoute,
   type RouteLeg,
+  type RouteStop,
 } from '../../timeline/route';
 import { formatClock, formatDuration } from '../../utils/time';
 import { colorHex } from '../../utils/colors';
@@ -56,8 +57,17 @@ const SHADOW = 'box-shadow:0 1px 4px rgba(28,25,23,0.35)';
  * It is a **layer of its own**, offset up and to the right of the category pin
  * rather than replacing it: the pin still answers "what kind of place is this",
  * the badge answers "when do I get there".
+ *
+ * 같은 자리에 두 번 서면 뒤의 것이 한 줄 위에 쌓인다(`row`): 왕복 항공편의 공항, 며칠
+ * 묵는 호텔이 그렇다. 겹치면 마지막 번호 하나만 보인다 (M66).
  */
-function stopIcon(order: number, cardId: Id, color: string, dayIndex?: number): DivIcon {
+function stopIcon(
+  order: number,
+  cardId: Id,
+  color: string,
+  dayIndex: number | undefined,
+  row: number,
+): DivIcon {
   // `data-order` stays the plain stop number whatever the badge reads.
   const label = dayIndex === undefined ? String(order) : `${dayIndex}-${order}`;
   const width = dayIndex === undefined ? 18 : 26;
@@ -76,7 +86,7 @@ function stopIcon(order: number, cardId: Id, color: string, dayIndex?: number): 
     className: 'tb-route-stop',
     iconSize: [width, 18],
     // Up and to the right of the pin's tip, clear of the emoji.
-    iconAnchor: [-6, 38],
+    iconAnchor: [-6, 38 + row * 17],
   });
 }
 
@@ -157,6 +167,14 @@ function legTiming(leg: RouteLeg): string {
  * something the user never planned.
  */
 export default function RouteLayer({ drawings, cards, columns }: RouteLayerProps) {
+  const badgesAt = new Map<string, number>();
+  const nextRow = (stop: RouteStop): number => {
+    const spot = `${stop.lat},${stop.lng}`;
+    const row = badgesAt.get(spot) ?? 0;
+    badgesAt.set(spot, row + 1);
+    return row;
+  };
+
   return (
     <>
       {drawings.map((drawing) => {
@@ -176,7 +194,7 @@ export default function RouteLayer({ drawings, cards, columns }: RouteLayerProps
               <Marker
                 key={`${dayId}:${stop.order}`}
                 position={[stop.lat, stop.lng]}
-                icon={stopIcon(stop.order, stop.cardId, color, dayIndex)}
+                icon={stopIcon(stop.order, stop.cardId, color, dayIndex, nextRow(stop))}
                 // The category pin underneath owns the popup; this badge is
                 // pure decoration and must not swallow the tap.
                 interactive={false}

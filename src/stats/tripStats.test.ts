@@ -147,7 +147,7 @@ describe('그래프', () => {
     expect(stats(ws).spent.byColumn.map((line) => line.columnId)).toEqual(['move', 'stay', undefined]);
   });
 
-  it('사람별은 영수증마다 나누고, 「함께」와 적은 사람 없음을 섞지 않는다', () => {
+  it('사람별은 영수증마다 나누고, 「함께」와 낸 사람 모름을 섞지 않는다', () => {
     const ws = osaka();
     const [deposit, rest] = ws.cards.hotel.expenses!;
     deposit.by = 'song';

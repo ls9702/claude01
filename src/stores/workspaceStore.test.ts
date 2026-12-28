@@ -1560,6 +1560,25 @@ describe('addExpense / removeExpense (M6)', () => {
     expect(ws().cards[cardId].expenses).toBeUndefined();
   });
 
+  it('낸 사람을 골라 적고, 나중에 바꾼다 (M66)', () => {
+    const cardId = cardSetup();
+    const first = store().addExpense(cardId, 12_000, '점심', 'hoyabom')!;
+    const second = store().addExpense(cardId, 3_000, '커피', 'song')!;
+    expect(ws().cards[cardId].expenses!.map((item) => item.by)).toEqual(['hoyabom', 'song']);
+
+    store().setExpensePayer(cardId, second, 'hoyabom');
+    const after = ws().cards[cardId].expenses!;
+    expect(after.map((item) => item.id)).toEqual([first, second]);
+    expect(after[1]).toMatchObject({ amount: 3_000, label: '커피', by: 'hoyabom' });
+
+    // 같은 사람을 다시 고르거나 없는 것을 고르면 아무것도 바뀌지 않는다.
+    const before = ws();
+    store().setExpensePayer(cardId, second, 'hoyabom');
+    store().setExpensePayer(cardId, 'nope', 'song');
+    store().setExpensePayer('nope', second, 'song');
+    expect(ws()).toBe(before);
+  });
+
   it('is a no-op for an unknown card or expense', () => {
     const cardId = cardSetup();
     store().addExpense(cardId, 100);

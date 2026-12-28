@@ -5,7 +5,8 @@
  * scheduled on that day, in start-time order, joined by arrows. The mapping is
  * deliberately mechanical —
  *
- * - **stop** = an entry of the day whose card has a usable `location`. A
+ * - **stop** = an entry of the day whose card has a usable `location` — 항공편
+ *   카드는 위치를 적지 않아도 공항 코드로 안다({@link cardPoint}). A
  *   transport card (🚗 / 이동수단) that *does* carry a location is a stop like
  *   any other: a station is a place.
  * - **leg** = the hop between two consecutive stops.
@@ -17,6 +18,7 @@
  */
 
 import type { BoardColumn, Id, TimelineEntry, Workspace } from '../types/models';
+import { cardPoint } from '../map/airports';
 import { windowedDayEntries, type DayAxis } from './dayWindow';
 
 /** Icon that marks a board column as the trip's 이동수단 category. */
@@ -24,6 +26,12 @@ export const TRANSPORT_ICON = '🚗';
 
 /** Name that marks a board column as the trip's 이동수단 category. */
 export const TRANSPORT_COLUMN_NAME = '이동수단';
+
+/**
+ * 찻길로 가는 이동수단의 이름. 구글은 일본의 버스 노선을 주지 않지만 찻길은 준다 —
+ * 철길은 어디로도 대신할 수 없으니 이 이름이 있는 것만이다.
+ */
+const ROAD_RIDE = /버스|택시|셔틀|리무진|렌터카|렌트카|자동차|\b(?:bus|taxi)\b/i;
 
 /** One place the day passes through. */
 export interface RouteStop {
@@ -34,6 +42,8 @@ export interface RouteStop {
   order: number;
   /** Start of the entry that put this stop here, minutes from midnight. */
   startMin: number;
+  /** 앞 정거장에서 여기까지 찻길로 온다 — 버스나 택시 카드가 그 사이에 있다 (M66). */
+  byRoad?: true;
 }
 
 /** The hop between two consecutive stops. */
@@ -228,7 +238,7 @@ function routeOfEntries(
   const stopAt: number[] = [];
 
   entries.forEach((entry, index) => {
-    const location = workspace.cards[entry.cardId]?.location;
+    const location = cardPoint(workspace, workspace.cards[entry.cardId]);
     if (!location) return;
     if (!Number.isFinite(location.lat) || !Number.isFinite(location.lng)) return;
     // The same place, still: keep the first piece and let the second vanish.
@@ -252,10 +262,13 @@ function routeOfEntries(
     if (transportId) {
       for (let index = stopAt[i] + 1; index < stopAt[i + 1]; index += 1) {
         const card = workspace.cards[entries[index].cardId];
-        if (!card || card.columnId !== transportId || card.location) continue;
+        if (!card || card.columnId !== transportId || cardPoint(workspace, card)) continue;
         leg.transportCardId = card.id;
         break;
       }
+      // 내리는 곳을 위치로 적은 버스 카드는 그 자신이 도착 정거장이다.
+      const ride = workspace.cards[leg.transportCardId ?? stops[i + 1].cardId];
+      if (ride.columnId === transportId && ROAD_RIDE.test(ride.title)) stops[i + 1].byRoad = true;
     }
     legs.push(leg);
   }

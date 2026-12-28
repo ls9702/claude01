@@ -68,17 +68,21 @@ export function ChatText({ text }: { text: string }) {
  *
  * 「추가됨」을 따로 기억하지 않고 **보드에게 묻는다**: 같은 제목의 카드가 이미
  * 있으면 담긴 것이다. 대화를 다시 열어도, 다른 기기에서 열어도 답이 같고, 같은
- * 카드를 두 번 담는 일도 없다.
+ * 카드를 두 번 담는 일도 없다. 이미 있는 카드에 낸 돈을 적자는 제안이면 그 금액의
+ * 지출이 있는지를 묻는다.
  */
 function ProposedCards({ cards, tripId }: { cards: AiSuggestion[]; tripId: Id | undefined }) {
   const workspace = useWorkspaceStore((s) => s.workspace);
   const addCard = useWorkspaceStore((s) => s.addCard);
+  const addExpense = useWorkspaceStore((s) => s.addExpense);
   const trip = tripId ? workspace.trips[tripId] : undefined;
   const columns = (trip?.columnOrder ?? [])
     .map((columnId) => workspace.columns[columnId])
     .filter((column): column is BoardColumn => Boolean(column));
-  const titles = new Set(
-    columns.flatMap((column) => column.cardOrder.map((id) => workspace.cards[id]?.title.trim())),
+  const onBoard = new Map(
+    columns.flatMap((column) =>
+      column.cardOrder.map((id) => [workspace.cards[id]?.title.trim(), workspace.cards[id]]),
+    ),
   );
 
   return (
@@ -86,6 +90,10 @@ function ProposedCards({ cards, tripId }: { cards: AiSuggestion[]; tripId: Id | 
       <ul className="space-y-2" data-testid="ai-chat-cards">
         {cards.map((card, index) => {
           const column = matchColumn(columns, card.columnName);
+          const existing = onBoard.get(card.title);
+          const { paid } = card;
+          const recorded =
+            !paid || existing?.expenses?.some((expense) => expense.amount === paid) === true;
           return (
             <SuggestionRow
               key={index}
@@ -93,15 +101,19 @@ function ProposedCards({ cards, tripId }: { cards: AiSuggestion[]; tripId: Id | 
               index={index}
               column={column}
               currency={trip?.currency ?? 'KRW'}
-              added={titles.has(card.title)}
+              added={existing !== undefined && recorded}
+              action={existing ? '지출 기록' : undefined}
               onAdd={() => {
                 if (!trip || !column) return;
-                addCard(trip.id, column.id, {
-                  title: card.title,
-                  memo: card.memo,
-                  defaultDurationMin: card.durationMin,
-                  budget: card.budget,
-                });
+                const cardId =
+                  existing?.id ??
+                  addCard(trip.id, column.id, {
+                    title: card.title,
+                    memo: card.memo,
+                    defaultDurationMin: card.durationMin,
+                    budget: card.budget,
+                  });
+                if (cardId && paid) addExpense(cardId, paid, '사전 결제');
               }}
             />
           );

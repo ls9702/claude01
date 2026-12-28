@@ -197,6 +197,32 @@ test('마지막 한 장을 지우면 라이트박스가 닫히고 칩도 사라�
   await expect(page.getByTestId('card-chip-photos')).toHaveCount(0);
 });
 
+test('작은 사진의 ✕로 바로 지운다', async ({ page }) => {
+  await page.goto('/');
+  await createTrip(page, '돗토리');
+  await addCard(page, 3, '해자 호텔');
+  await openCard(page, '해자 호텔');
+  await attach(page, PHOTO, 1);
+  await attach(page, PHOTO_2, 2);
+  const kept = await page.getByTestId('card-photo-thumb').nth(1).getAttribute('data-photo-id');
+
+  const remove = page.getByRole('button', { name: '사진 삭제' }).first();
+  await remove.click();
+  await expect(page.getByTestId('photo-lightbox')).toHaveCount(0);
+  await page.getByTestId('confirm-cancel').click();
+  await expect(page.getByTestId('card-photo-thumb')).toHaveCount(2);
+
+  await remove.click();
+  await page.getByTestId('confirm-accept').click();
+  await expect(page.getByTestId('card-photo-thumb')).toHaveCount(1);
+  await expect(page.getByTestId('card-photo-thumb')).toHaveAttribute('data-photo-id', kept as string);
+
+  // 카드를 저장하고 다시 열어도 돌아오지 않는다.
+  await page.getByTestId('card-submit').click();
+  await openCard(page, '해자 호텔');
+  await expect(page.getByTestId('card-photo-count')).toHaveText('1/12');
+});
+
 test('사진 포함 백업으로 내보내고, 지운 여행을 사진까지 되살린다', async ({ page }) => {
   test.setTimeout(90_000);
 

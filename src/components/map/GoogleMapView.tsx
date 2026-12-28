@@ -55,6 +55,8 @@ import {
 export interface GooglePin {
   card: Card;
   column: BoardColumn;
+  /** 자리가 공항 코드에서 왔다 — 카드에 적힌 위치가 없어 지울 것도 없다 (M66). */
+  atAirport: boolean;
 }
 
 interface GoogleMapViewProps {
@@ -418,7 +420,7 @@ export default function GoogleMapView({
       // 사용자가 화면을 스치기만 해도 벌어진다.
       for (let index = 0; index < pairs.length; index += 1) {
         const pair = pairs[index];
-        const result = await routeLeg(apiKey, pair.from, pair.to);
+        const result = await routeLeg(apiKey, pair.from, pair.to, pair.byRoad);
         // 그만둘 이유는 하나뿐이다: **다른 날**을 물어보기 시작했다. 효과의
         // 정리 함수로 끊지 않는 이유가 여기 있다 — 이 효과는 같은 지문으로도
         // (부모가 다시 그리면) 여러 번 돌 수 있고, 그때마다 진행 중인 줄을
@@ -671,7 +673,8 @@ export default function GoogleMapView({
     if (openCardId && !pins.some((pin) => pin.card.id === openCardId)) setOpenCardId(null);
   }, [pins, openCardId]);
 
-  const openCard = pins.find((pin) => pin.card.id === openCardId)?.card;
+  const openPin = pins.find((pin) => pin.card.id === openCardId);
+  const openCard = openPin?.card;
 
   /**
    * 「길찾기」의 출발지 (M42) — 한 날을 보고 있을 때 그 날의 **앞 장소**.
@@ -825,17 +828,19 @@ export default function GoogleMapView({
                 {DIRECTIONS_LABEL}
               </a>
             ) : null}
-            <button
-              type="button"
-              data-testid="gmap-popup-remove"
-              onClick={() => {
-                onRemoveLocation(openCard);
-                setOpenCardId(null);
-              }}
-              className={`${DANGER_TEXT_BUTTON_CLASS} w-full`}
-            >
-              위치 지우기
-            </button>
+            {openPin?.atAirport ? null : (
+              <button
+                type="button"
+                data-testid="gmap-popup-remove"
+                onClick={() => {
+                  onRemoveLocation(openCard);
+                  setOpenCardId(null);
+                }}
+                className={`${DANGER_TEXT_BUTTON_CLASS} w-full`}
+              >
+                위치 지우기
+              </button>
+            )}
           </div>
         </div>
       ) : null}

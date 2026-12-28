@@ -602,9 +602,9 @@ export default function StatsView() {
       title: '사람별로 쓴 돈',
       testId: 'stats-graph-spenders',
       total: spent.total,
-      note: '카드의 지출은 앱에 적은 사람 기준이에요.',
+      note: '카드의 지출은 낸 사람 기준이에요. 카드의 지출 기록에서 바꿀 수 있어요.',
       lines: spent.byPerson.map(({ by, unsigned, amount }) =>
-        unsigned ? { key: 'unsigned', name: '적은 사람 없음', amount } : personLine(by, amount),
+        unsigned ? { key: 'unsigned', name: '낸 사람 모름', amount } : personLine(by, amount),
       ),
     },
     {

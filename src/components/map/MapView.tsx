@@ -6,6 +6,7 @@ import { useIsDesktop, useMediaQuery } from '../../hooks/useMediaQuery';
 import { DIRECTIONS_LABEL, directionsUrl, previousStopMap } from '../../map/directions';
 import {
   emptyFilterHint,
+  locatedCards,
   scopeCards,
   type MapFilter,
   type MapScopeKind,
@@ -18,7 +19,7 @@ import { loadRouteChoice, saveRouteChoice, storedDayId } from '../../stores/mapR
 import { useUiStore } from '../../stores/uiStore';
 import { useUndoStore } from '../../stores/undoStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import type { BoardColumn, Card, Day, Id, Sheet as SheetModel } from '../../types/models';
+import type { BoardColumn, Card, Day, GeoPoint, Id, Sheet as SheetModel } from '../../types/models';
 import { dayRouteWindowed } from '../../timeline/route';
 import { formatBudget } from '../../utils/money';
 import { cardCommentCount, cardSpent } from '../../utils/spend';
@@ -41,7 +42,7 @@ import {
   SECONDARY_BUTTON_CLASS,
   withBtnSize,
 } from '../common/formStyles';
-import GoogleMapView from './GoogleMapView';
+import GoogleMapView, { type GooglePin } from './GoogleMapView';
 import MapReady from './MapReady';
 import RouteLayer, { type RouteDrawing } from './RouteLayer';
 import {
@@ -63,10 +64,13 @@ import {
   userGourmetIcon,
 } from './mapBase';
 
-/** A located card plus the column it draws its color and icon from. */
-interface Pin {
-  card: Card;
-  column: BoardColumn;
+/**
+ * 화면을 맞출 자리들. 공항은 시내에서 멀어, 넣으면 정작 돌아다닐 곳이 콩알만 해진다.
+ * 공항뿐이면 공항이라도 보인다 (M66).
+ */
+function framePoints(pins: readonly GooglePin[]): GeoPoint[] {
+  const town = pins.filter((pin) => !pin.atAirport);
+  return (town.length > 0 ? town : pins).map((pin) => pin.card.location!);
 }
 
 /** Shown when no trip is active — mirrors the board's and the timeline's picker. */
@@ -485,21 +489,16 @@ export default function MapView() {
 
   const trip = activeTripId ? workspace.trips[activeTripId] : undefined;
 
-  const pins = useMemo<Pin[]>(() => {
-    if (!trip) return [];
-    const list: Pin[] = [];
-    for (const columnId of trip.columnOrder) {
-      const column = workspace.columns[columnId];
-      if (!column) continue;
-      for (const cardId of column.cardOrder) {
-        const card = workspace.cards[cardId];
-        if (!card?.location) continue;
-        if (!Number.isFinite(card.location.lat) || !Number.isFinite(card.location.lng)) continue;
-        list.push({ card, column });
-      }
-    }
-    return list;
-  }, [trip, workspace.columns, workspace.cards]);
+  const pins = useMemo<GooglePin[]>(
+    () =>
+      locatedCards(workspace, trip?.id).map((card) => ({
+        card,
+        column: workspace.columns[card.columnId],
+        atAirport: !workspace.cards[card.id].location,
+      })),
+    // 워크스페이스 전체를 보지 않는다: 메모 한 줄에 구글 핀이 모두 지워졌다 다시 선다.
+    [trip, workspace.columns, workspace.cards, workspace.sheets],
+  );
 
   /** Only categories that actually put something on the map get a chip. */
   const legendColumns = useMemo<BoardColumn[]>(() => {
@@ -514,7 +513,7 @@ export default function MapView() {
   }, [pins]);
 
   /** Every located pin of the trip — what {@link FitPins} frames (M12). */
-  const fitPoints = useMemo(() => pins.map((pin) => pin.card.location!), [pins]);
+  const fitPoints = useMemo(() => framePoints(pins), [pins]);
 
   /**
    * The trip's 목적지, when it is a usable point (M12).
@@ -665,8 +664,10 @@ export default function MapView() {
   );
 
   const filterPoints = useMemo(
-    () => visiblePins.map((pin) => pin.card.location!),
-    [visiblePins],
+    () =>
+      // 하루만 볼 때는 공항에서 오는 길도 그날의 일이다.
+      scope === 'day' ? visiblePins.map((pin) => pin.card.location!) : framePoints(visiblePins),
+    [visiblePins, scope],
   );
 
   /**
@@ -1295,7 +1296,7 @@ export default function MapView() {
           <FitOnce points={routePoints} fitKey={routeKey} ready={ready} />
           <MyLocationLayer fix={myLocation.state.fix} session={myLocation.state.session} />
 
-          {visiblePins.map(({ card, column }) => (
+          {visiblePins.map(({ card, column, atAirport }) => (
             <Marker
               key={card.id}
               position={[card.location!.lat, card.location!.lng]}
@@ -1392,14 +1393,16 @@ export default function MapView() {
                     })()}
                     {/* The same destructive action wears the same clothes here
                         as in every sheet footer (M9 §4.7-4). */}
-                    <button
-                      type="button"
-                      data-testid="map-popup-remove"
-                      onClick={() => clearLocation(card)}
-                      className={`${DANGER_TEXT_BUTTON_CLASS} w-full`}
-                    >
-                      위치 지우기
-                    </button>
+                    {atAirport ? null : (
+                      <button
+                        type="button"
+                        data-testid="map-popup-remove"
+                        onClick={() => clearLocation(card)}
+                        className={`${DANGER_TEXT_BUTTON_CLASS} w-full`}
+                      >
+                        위치 지우기
+                      </button>
+                    )}
                   </div>
                 </div>
               </Popup>

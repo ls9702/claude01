@@ -159,8 +159,8 @@ export function auditHint(card: Card, destination?: GeoPoint): string | undefine
  * 이 여행에서 다시 맞춰 볼 카드들 — 지도에 찍히는 그 순서 그대로.
  *
  * 위치가 없는 카드는 애초에 대상이 아니고(고칠 좌표가 없다), 제목이 빈 카드도
- * 아니다(물어볼 말이 없다). {@link locatedCards}를 그대로 쓰므로 지도 탭이 보여
- * 주는 핀 목록과 언제나 같은 집합이다.
+ * 아니다(물어볼 말이 없다). 나머지는 {@link locatedCards}가 지도 탭에 주는 핀
+ * 목록 그대로다.
  */
 export function auditTargets(workspace: Workspace, tripId: Id | undefined): AuditTarget[] {
   const destination = tripId ? workspace.trips[tripId]?.destination : undefined;
@@ -168,7 +168,8 @@ export function auditTargets(workspace: Workspace, tripId: Id | undefined): Audi
   const targets: AuditTarget[] = [];
   for (const card of locatedCards(workspace, tripId)) {
     const title = card.title.trim();
-    if (title === '' || !card.location) continue;
+    // 공항 코드에서 온 자리는 카드에 적힌 것이 아니라 고칠 것도 없다.
+    if (title === '' || !card.location || !workspace.cards[card.id].location) continue;
     const hint = auditHint(card, destination);
     targets.push({
       cardId: card.id,

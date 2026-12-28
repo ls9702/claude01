@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { cardPoint } from '../../map/airports';
 import { DIRECTIONS_LABEL, directionsUrl } from '../../map/directions';
 import type { Card, TimelineEntry } from '../../types/models';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -148,8 +149,11 @@ export default function EntryDetailSheet({
     resizeEntry(entry.id, entry.durationMin + delta);
   };
 
-  /** 위치가 있는 카드에만 서는 링크 — 없으면 `null`이고 버튼도 없다. */
-  const directionsHref = directionsUrl(card?.location, directionsOrigin);
+  /** 자리를 아는 카드에만 서는 링크 — 없으면 `null`이고 버튼도 없다. */
+  const directionsHref = directionsUrl(
+    cardPoint(useWorkspaceStore.getState().workspace, card),
+    directionsOrigin,
+  );
 
   const save = () => {
     // 손질도, 비우면 필드를 키째 지우는 것도, 그대로면 아무 일도 하지 않는 것도

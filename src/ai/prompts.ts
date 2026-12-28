@@ -69,6 +69,9 @@ function destinationLine(trip: { destination?: GeoPoint } | undefined): string {
   return address ? `여행지: ${address}` : '';
 }
 
+/** 예산은 카드 한 장에 드는 돈 전부다. 몇 사람 몫인지 알아야 합칠 수 있다. */
+const peopleLine = (people: number): string => `일행: ${people}명`;
+
 /* ------------------------------------------------------------------ *
  * 추천 — 보드에 넣을 아이디어
  * ------------------------------------------------------------------ */
@@ -81,6 +84,8 @@ export interface AiSuggestion {
   memo?: string;
   durationMin?: number;
   budget?: number;
+  /** 이미 낸 돈 — 보드에 담으면 예산이 아니라 지출로 적힌다 (M66). 대화만 준다. */
+  paid?: number;
 }
 
 /**
@@ -116,8 +121,8 @@ export const SUGGEST_SCHEMA = {
 export const SUGGEST_SYSTEM =
   '당신은 한국인 여행자를 돕는 여행 플래너예요. 모든 값은 한국어로 쓰고, ' +
   '실제로 존재하는 장소·활동만 제안해요. columnName은 반드시 주어진 칸 이름 중 ' +
-  '하나를 그대로 써요. durationMin은 분 단위 정수, budget은 1인 기준 예상 비용의 ' +
-  '정수예요. 확실하지 않은 값은 아예 넣지 않아요.';
+  '하나를 그대로 써요. durationMin은 분 단위 정수, budget은 일행 모두의 예상 비용을 ' +
+  '합친 정수예요. 확실하지 않은 값은 아예 넣지 않아요.';
 
 /**
  * "이런 걸 좋아해요" → 보드에 붙일 카드 후보.
@@ -130,6 +135,7 @@ export function buildSuggestPrompt(
   workspace: Workspace,
   tripId: Id | undefined,
   userWish: string,
+  people: number,
 ): string {
   const trip = tripId ? workspace.trips[tripId] : undefined;
   const columns = (trip?.columnOrder ?? [])
@@ -163,6 +169,7 @@ export function buildSuggestPrompt(
     // 「3월 오사카」 alone leaves the model guessing which 오사카; the 목적지
     // (M12) is the one fact that pins a suggestion to a real place.
     destinationLine(trip),
+    peopleLine(people),
     `보드의 칸: ${columnLine}`,
     titles.length
       ? `이미 보드에 있는 카드(${titles.length}개, 중복 금지): ${titles.join(', ')}`
@@ -174,7 +181,7 @@ export function buildSuggestPrompt(
     '- 이미 있는 카드와 겹치는 것은 빼요.',
     '- columnName은 위 「보드의 칸」 이름 중 하나를 그대로 골라요.',
     '- memo는 왜 추천하는지 한 줄(40자 이내)로 써요.',
-    '- durationMin은 머무는 시간(분), budget은 1인 예상 비용이에요. 모르면 생략해요.',
+    '- durationMin은 머무는 시간(분), budget은 일행 모두의 예상 비용을 합친 금액이에요. 모르면 생략해요.',
     '- 모든 글자는 한국어예요.',
   ]);
 }
@@ -209,6 +216,7 @@ export function parseSuggestions(json: unknown): AiSuggestion[] {
       memo: typeof item.memo === 'string' && item.memo.trim() ? item.memo.trim() : undefined,
       durationMin: number(item.durationMin),
       budget: number(item.budget),
+      paid: number(item.paid),
     });
   }
   return rows;
@@ -319,6 +327,7 @@ export function buildChatContext(
   workspace: Workspace,
   tripId: Id | undefined,
   sheetId: Id | undefined,
+  people: number,
   now: Date = new Date(),
 ): string {
   const trip = tripId ? workspace.trips[tripId] : undefined;
@@ -328,6 +337,7 @@ export function buildChatContext(
     todayLine(now),
     `여행: ${trip.title.trim() || '(이름 없음)'}`,
     destinationLine(trip),
+    peopleLine(people),
     `통화: ${trip.currency}${trip.localCurrency ? ` (현지 ${trip.localCurrency})` : ''}`,
     '',
     '[보드의 칸과 카드]',
@@ -341,7 +351,7 @@ export function buildChatContext(
     const shown = titles.slice(0, MAX_CHAT_CARDS_PER_COLUMN).join(', ');
     const rest = titles.length - MAX_CHAT_CARDS_PER_COLUMN;
     lines.push(
-      `- ${column.name}: ${shown || '(카드 없음)'}${rest > 0 ? ` 외 ${rest}개` : ''}`,
+      `- ${column.name}${column.todo ? ' (체크리스트)' : ''}: ${shown || '(카드 없음)'}${rest > 0 ? ` 외 ${rest}개` : ''}`,
     );
   }
 

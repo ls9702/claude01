@@ -12,7 +12,8 @@ import {
 } from '../../ai/chatClient';
 import { buildChatContext } from '../../ai/prompts';
 import { useIsDesktop } from '../../hooks/useMediaQuery';
-import { useProfileDef, useProfileStore } from '../../profile/profile';
+import { rosterOf, useProfileDef, useProfileStore } from '../../profile/profile';
+import { useServerStateStore } from '../../stores/serverState';
 import { useUiStore } from '../../stores/uiStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { formatStamp } from '../../utils/time';
@@ -164,6 +165,7 @@ export default function AiChatSheet({
         useWorkspaceStore.getState().workspace,
         activeTripId,
         activeSheetId,
+        rosterOf(useServerStateStore.getState().profiles).length,
       );
       const said: ChatMessage = {
         role: 'user',

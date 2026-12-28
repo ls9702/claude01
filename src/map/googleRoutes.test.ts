@@ -321,6 +321,19 @@ describe('routeLeg', () => {
     expect(calls.map((call) => call.mode)).toEqual(['TRANSIT']);
   });
 
+  it('버스나 택시로 가는 다리는 대중교통이 비면 찻길을 묻는다', async () => {
+    const airport = { lat: 33.479, lng: 131.737 };
+    const beppu = { lat: 33.279, lng: 131.506 };
+    const { calls } = installFake((request) =>
+      request.mode === 'DRIVE' ? answerWith(OSAKA_POLYLINE, 2700, 38_000) : {},
+    );
+    expect((await routeLeg('key-1', airport, beppu, true))!.mode).toBe('DRIVE');
+    expect(calls.map((call) => call.mode)).toEqual(['TRANSIT', 'DRIVE']);
+    // 열차일 수도 있는 다리에는 찻길을 묻지 않는다.
+    expect(await routeLeg('key-1', airport, beppu)).toBeNull();
+    expect(calls).toHaveLength(2);
+  });
+
   it('걸을 만한 거리(3km 이내)의 도보 폴백은 그대로 산다', async () => {
     const { calls } = installFake((request) =>
       request.mode === 'TRANSIT' ? {} : answerWith(DOC_POLYLINE, 600),

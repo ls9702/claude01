@@ -64,7 +64,7 @@ export interface ColumnShare {
 
 /** 그래프의 사람 한 줄. */
 export interface SpenderLine extends PersonLine {
-  /** 적은 사람이 없는 영수증. 「함께」 쓴 돈과 다르다 — 누구인지 모를 뿐이다. */
+  /** 낸 사람을 모르는 영수증. 「함께」 쓴 돈과 다르다 — 누구인지 모를 뿐이다. */
   unsigned?: true;
 }
 
@@ -101,7 +101,7 @@ export interface TripStats {
     split?: { before: number; after: number };
     /** `total` 전부를 항목으로 나눈 것, 많은 순. `placed.columns`와 달리 보드에만 있는 카드도 든다. */
     byColumn: ColumnShare[];
-    /** `total` 전부를 사람으로 나눈 것. 많은 순, 「함께」, 적은 사람 없음. */
+    /** `total` 전부를 사람으로 나눈 것. 많은 순, 「함께」, 낸 사람 모름. */
     byPerson: SpenderLine[];
   };
   /** 모은 돈 − 쓴 돈. */

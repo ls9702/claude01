@@ -68,6 +68,9 @@ const SYSTEM_PROMPT = <<<'TEXT'
 카드
 - 답에 보드에 아직 없는 장소나 할 일의 이름이 나오면 propose_cards로 카드도 함께 내미세요. 추천이든, 물어본 곳을 찾아 준 답이든, 일정 검토에서 새로 권하는 곳이든 같습니다. 사람이 누르면 보드에 담깁니다. 담을 것이 없는 답에는 카드가 필요 없습니다.
 - 카드가 있는 답이라면 propose_cards를 먼저 부르고, 글은 그다음에 쓰세요. 카드에 적은 내용을 글에서 되풀이하지 말고 왜 골랐는지만 쓰세요.
+- 돈은 이미 냈는지로 나눕니다. 결제했다, 선결제했다, 사전에 냈다고 한 돈은 paid에, 앞으로 낼 돈은 budget에 적고, 같은 돈을 두 곳에 적지 마세요. paid는 담을 때 지출로 기록됩니다. 둘 다 일행 모두의 몫을 합친 금액입니다.
+- 이미 보드에 있는 카드에 낸 돈을 적어 달라고 하면 그 카드와 똑같은 제목에 paid를 넣어 내미세요. 누르면 새 카드를 만들지 않고 그 카드에 지출이 기록됩니다.
+- 체크리스트나 할 일에 넣어 달라고 하면 <trip>에서 「체크리스트」라고 적힌 칸의 이름을 columnName에 쓰세요.
 
 일정을 검토해 달라고 하면 너무 몰린 날, 어색한 순서, 비어 있는 시간, 부담스러운 이동을 살펴 중요한 것부터 3~6가지를 말하세요. 고칠 것이 없으면 없다고 말하세요.
 TEXT;
@@ -314,6 +317,9 @@ function clean_cards($raw): array
         if (is_int($row['budget'] ?? null) && $row['budget'] >= 0) {
             $card['budget'] = $row['budget'];
         }
+        if (is_int($row['paid'] ?? null) && $row['paid'] > 0) {
+            $card['paid'] = $row['paid'];
+        }
         $cards[] = $card;
     }
     return $cards;
@@ -353,7 +359,8 @@ $request = [
                                 'columnName'  => ['type' => 'string', 'description' => '<trip>의 보드에 있는 칸 이름 중 하나'],
                                 'memo'        => ['type' => 'string', 'description' => '고른 이유나 알아 둘 것 한 문장'],
                                 'durationMin' => ['type' => 'integer', 'description' => '머무는 시간(분)'],
-                                'budget'      => ['type' => 'integer', 'description' => '한 사람 비용. <trip>에 적힌 통화'],
+                                'budget'      => ['type' => 'integer', 'description' => '앞으로 낼 돈. 일행 모두의 합계, <trip>에 적힌 통화'],
+                                'paid'        => ['type' => 'integer', 'description' => '이미 낸 돈. 일행 모두의 합계, <trip>에 적힌 통화'],
                             ],
                         ],
                     ],

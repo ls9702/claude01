@@ -39,6 +39,7 @@
 
 import { windowedDayEntries, type DayAxis } from '../timeline/dayWindow';
 import type { Card, Id, Workspace } from '../types/models';
+import { cardPoint } from './airports';
 
 /** 어떤 범위로 볼 것인가. */
 export type MapScopeKind = 'all' | 'sheet' | 'day' | 'unscheduled';
@@ -72,6 +73,8 @@ export function isLocated(card: Card | undefined): card is Card {
 /**
  * 여행의 위치 있는 카드 — 보드 순서(칼럼 순서 → 칼럼 안 카드 순서)대로.
  *
+ * 항공편 카드는 공항 자리를 `location`에 채워서 준다({@link cardPoint}).
+ *
  * 지도의 핀 목록과 같은 순서다: 범례 칩이 카테고리를 발견하는 순서이기도 해서,
  * 같은 여행이면 언제나 같은 줄로 그려진다.
  */
@@ -85,7 +88,9 @@ export function locatedCards(workspace: Workspace, tripId: Id | undefined): Card
     if (!column) continue;
     for (const cardId of column.cardOrder) {
       const card = workspace.cards[cardId];
-      if (isLocated(card)) cards.push(card);
+      const location = cardPoint(workspace, card);
+      const placed = location === card?.location ? card : { ...card, location };
+      if (isLocated(placed)) cards.push(placed);
     }
   }
   return cards;

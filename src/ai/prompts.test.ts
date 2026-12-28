@@ -127,7 +127,7 @@ describe('buildSuggestPrompt', () => {
     const ws = scaffold();
     addCard(ws, 'c-see', 'k1', '유니버설');
 
-    const prompt = buildSuggestPrompt(ws, 't1', '라멘과 건담을 좋아해요');
+    const prompt = buildSuggestPrompt(ws, 't1', '라멘과 건담을 좋아해요', 2);
 
     expect(prompt).toContain('오사카');
     expect(prompt).toContain('🎡 볼거리');
@@ -141,15 +141,15 @@ describe('buildSuggestPrompt', () => {
     const ws = scaffold();
     ws.trips.t1.destination = { lat: 34.69, lng: 135.5, address: '오사카시, 오사카부, 일본' };
 
-    const prompt = buildSuggestPrompt(ws, 't1', '');
+    const prompt = buildSuggestPrompt(ws, 't1', '', 2);
     expect(prompt).toContain('여행지: 오사카시, 오사카부, 일본');
 
     // No destination → no line at all, not an empty one.
-    expect(buildSuggestPrompt(scaffold(), 't1', '')).not.toContain('여행지:');
+    expect(buildSuggestPrompt(scaffold(), 't1', '', 2)).not.toContain('여행지:');
   });
 
   it('says the board is empty rather than printing an empty list', () => {
-    const prompt = buildSuggestPrompt(scaffold(), 't1', '');
+    const prompt = buildSuggestPrompt(scaffold(), 't1', '', 2);
     expect(prompt).toContain('보드가 아직 비어 있어요');
     expect(prompt).toContain('특별히 말한 취향은 없어요');
   });
@@ -160,7 +160,7 @@ describe('buildSuggestPrompt', () => {
       addCard(ws, 'c-see', `k${i}`, `장소${i}`);
     }
 
-    const prompt = buildSuggestPrompt(ws, 't1', '');
+    const prompt = buildSuggestPrompt(ws, 't1', '', 2);
     expect(prompt).toContain(`${MAX_CONTEXT_CARDS}개, 중복 금지`);
     expect(prompt).not.toContain('장소35');
   });
@@ -170,19 +170,19 @@ describe('buildSuggestPrompt', () => {
     addCard(ws, 'c-see', 'k1', '도톤보리');
     addCard(ws, 'c-eat', 'k2', '도톤보리');
 
-    const prompt = buildSuggestPrompt(ws, 't1', '');
+    const prompt = buildSuggestPrompt(ws, 't1', '', 2);
     expect(prompt).toContain('(1개, 중복 금지)');
   });
 
   it('caps a runaway wish and then the whole prompt', () => {
     const ws = scaffold();
-    const prompt = buildSuggestPrompt(ws, 't1', '먹'.repeat(MAX_USER_TEXT * 4));
+    const prompt = buildSuggestPrompt(ws, 't1', '먹'.repeat(MAX_USER_TEXT * 4), 2);
 
     expect(prompt.length).toBeLessThanOrEqual(MAX_PROMPT_CHARS);
   });
 
   it('survives an unknown trip', () => {
-    const prompt = buildSuggestPrompt(emptyWorkspace(), undefined, '아무거나');
+    const prompt = buildSuggestPrompt(emptyWorkspace(), undefined, '아무거나', 2);
     expect(prompt).toContain('(칸 없음)');
     expect(prompt).toContain('아무거나');
   });
@@ -206,6 +206,14 @@ describe('parseSuggestions', () => {
     expect(rows).toEqual([
       { title: '라멘 골목', columnName: '식사', memo: '한 줄', durationMin: 60, budget: 12000 },
     ]);
+  });
+
+  it('이미 낸 돈을 예산과 따로 읽는다', () => {
+    const [row] = parseSuggestions({
+      suggestions: [{ title: '호텔', columnName: '숙소', paid: 311792 }],
+    });
+    expect(row).toMatchObject({ paid: 311792 });
+    expect(row.budget).toBeUndefined();
   });
 
   it('drops rows with no usable title', () => {
@@ -343,24 +351,33 @@ describe('buildChatContext', () => {
   const NOW = new Date(2026, 3, 2, 9, 0);
 
   it('오늘 날짜와 요일을 먼저 말한다', () => {
-    expect(buildChatContext(scaffold(), 't1', 's1', NOW).split('\n')[0]).toBe(
+    expect(buildChatContext(scaffold(), 't1', 's1', 2, NOW).split('\n')[0]).toBe(
       '오늘: 2026-04-02 (목)',
     );
   });
 
   it('여행이 없으면 없다고 말한다', () => {
-    expect(buildChatContext(scaffold(), undefined, undefined, NOW)).toContain('고른 여행이 없어요');
+    expect(buildChatContext(scaffold(), undefined, undefined, 2, NOW)).toContain('고른 여행이 없어요');
   });
 
   it('여행지, 칸마다의 카드, 보고 있는 일정표를 싣는다', () => {
     const ws = scaffold();
     ws.trips.t1.destination = { lat: 34.69, lng: 135.5, address: '오사카시, 오사카부, 일본' };
     place(ws, 'e1', addCard(ws, 'c-see', 'k1', '유니버설'), 540, 180);
-    const context = buildChatContext(ws, 't1', 's1', NOW);
+    const context = buildChatContext(ws, 't1', 's1', 2, NOW);
     expect(context).toContain('여행지: 오사카시, 오사카부, 일본');
     expect(context).toContain('- 볼거리: 유니버설');
     expect(context).toContain('- 식사: (카드 없음)');
     expect(context).toContain('09:00–12:00 유니버설');
+  });
+
+  it('일행의 수와 체크리스트 칸을 말한다', () => {
+    const ws = scaffold();
+    ws.columns['c-eat'].todo = true;
+    const context = buildChatContext(ws, 't1', 's1', 3, NOW);
+    expect(context).toContain('일행: 3명');
+    expect(context).toContain('- 식사 (체크리스트): (카드 없음)');
+    expect(context).toContain('- 볼거리: ');
   });
 
   it('메모·코멘트는 싣지 않는다', () => {
@@ -369,7 +386,7 @@ describe('buildChatContext', () => {
       memo: '예약번호 ABC123',
       comments: [{ id: 'm1', text: '비밀 이야기', at: AT }],
     });
-    const context = buildChatContext(ws, 't1', 's1', NOW);
+    const context = buildChatContext(ws, 't1', 's1', 2, NOW);
     expect(context).not.toContain('ABC123');
     expect(context).not.toContain('비밀');
   });
@@ -378,7 +395,7 @@ describe('buildChatContext', () => {
     const ws = scaffold();
     for (let i = 0; i < MAX_CHAT_CARDS_PER_COLUMN + 7; i += 1) addCard(ws, 'c-see', `k${i}`, `장소${i}`);
     ws.sheets.s1.tripId = 'other';
-    const context = buildChatContext(ws, 't1', 's1', NOW);
+    const context = buildChatContext(ws, 't1', 's1', 2, NOW);
     expect(context).toContain('외 7개');
     expect(context).not.toContain('플랜 A');
   });

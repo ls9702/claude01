@@ -757,10 +757,12 @@ export interface WorkspaceState {
 
   /**
    * Appends an expense to a card. Returns its id, or `null` for an unknown
-   * card or a non-finite amount. Editing in place is deliberately missing —
-   * removing and re-adding is enough for a receipt list.
+   * card or a non-finite amount. `by`는 낸 사람이고, 없으면 적는 사람이다. 금액과
+   * 내용은 고치지 않는다 — 지우고 다시 적는 것으로 충분하다.
    */
-  addExpense: (cardId: Id, amount: number, label?: string) => Id | null;
+  addExpense: (cardId: Id, amount: number, label?: string, by?: string) => Id | null;
+  /** 낸 사람을 바꾼다 (M66). 모르는 카드나 지출이면 아무 일도 없다. */
+  setExpensePayer: (cardId: Id, expenseId: Id, by: string) => void;
   /** Drops one expense. No-op when the card or the expense is unknown. */
   removeExpense: (cardId: Id, expenseId: Id) => void;
   /** Appends a comment. Returns its id, or `null` for blank text. */
@@ -1414,7 +1416,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
         /* --- 지출 / 코멘트 (M6) ---------------------------------------- */
 
-        addExpense: (cardId, amount, label) =>
+        addExpense: (cardId, amount, label, by) =>
           run((draft, now) => {
             const card = draft.cards[cardId];
             if (!card || !Number.isFinite(amount)) return null;
@@ -1425,7 +1427,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
               amount,
               label: label?.trim() || undefined,
               at: now,
-              ...authorStamp(),
+              ...(by ? { by } : authorStamp()),
             };
             touch<Card>(
               draft.cards,
@@ -1435,6 +1437,20 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             );
             return expenseId;
           }),
+
+        setExpensePayer: (cardId, expenseId, by) => {
+          run((draft, now) => {
+            const expenses = draft.cards[cardId]?.expenses;
+            const expense = expenses?.find((item) => item.id === expenseId);
+            if (!expenses || !expense || expense.by === by) return null;
+            return touch<Card>(
+              draft.cards,
+              cardId,
+              { expenses: expenses.map((item) => (item === expense ? { ...item, by } : item)) },
+              now,
+            );
+          });
+        },
 
         removeExpense: (cardId, expenseId) => {
           run((draft, now) => {

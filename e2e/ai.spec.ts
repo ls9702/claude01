@@ -352,6 +352,38 @@ test('대화에서 내민 카드를 보드에 담는다', async ({ page }) => {
   await expect(page.getByTestId('ai-suggestion-add').first()).toBeDisabled();
 });
 
+test('이미 낸 돈은 예산이 아니라 지출로 담기고, 있던 카드에는 지출만 적힌다', async ({ page }) => {
+  await openChat(page);
+  await ask(page, '숙소는 이미 결제했어');
+  const rows = page.getByTestId('ai-suggestion');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().getByTestId('ai-suggestion-paid')).toHaveText('낸 돈 311,792원');
+  await expect(rows.nth(1)).toContainText('예산 8,354원');
+  await expect(rows.nth(1).getByTestId('ai-suggestion-column')).toHaveText('할 일');
+
+  const add = page.getByTestId('ai-suggestion-add').first();
+  await add.click();
+  await expect(add).toHaveText('추가됨');
+  await page.getByTestId('sheet-close').click();
+
+  const card = page.getByTestId('board-card').filter({ hasText: '해자 호텔' });
+  await expect(card.getByTestId('card-chip-spent')).toContainText('311,792원');
+  await expect(card.getByTestId('card-chip-budget')).toHaveCount(0);
+
+  // 지출을 지우면 카드는 있고 낸 돈만 없다. 다시 눌러도 카드가 둘이 되지 않는다.
+  await card.click();
+  await expect(page.getByTestId('card-expense-row')).toContainText('사전 결제');
+  await page.getByTestId('card-expense-remove').click();
+  await page.getByTestId('sheet-close').click();
+  await page.getByTestId('ai-ask-open').click();
+  await expect(add).toHaveText('지출 기록');
+  await add.click();
+  await expect(add).toHaveText('추가됨');
+  await page.getByTestId('sheet-close').click();
+  await expect(card).toHaveCount(1);
+  await expect(card.getByTestId('card-chip-spent')).toContainText('311,792원');
+});
+
 test('일정에 카드가 있어야 AI 검토가 나타난다', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('tab-bar')).toBeVisible();

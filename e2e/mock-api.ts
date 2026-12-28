@@ -284,6 +284,16 @@ const CANNED_CHAT: [string, Record<string, unknown> & { text: string }][] = [
     { text: '- 첫날 오전에 일정이 세 개 겹쳐 있어요.\n- 14:00~17:00이 비어 있어요. 근처 카페를 넣어 보세요.' },
   ],
   ['담아', { text: '이런 곳은 어때요?', cards: CANNED_SUGGESTIONS.suggestions }],
+  [
+    '결제했',
+    {
+      text: '결제한 금액을 지출로 적어 두세요.',
+      cards: [
+        { title: '해자 호텔', columnName: '숙소', memo: '2인 2박', paid: 311792 },
+        { title: '숙박세', columnName: '할일 (체크리스트)', budget: 8354 },
+      ],
+    },
+  ],
 ];
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024;

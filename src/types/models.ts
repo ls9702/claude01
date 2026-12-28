@@ -256,7 +256,7 @@ export interface CardExpense {
   /** When it was recorded. */
   at: Millis;
   /**
-   * Who paid / recorded it (M13) — a profile id, today `'song'` or `'hoyabom'`.
+   * Who paid (M13) — a profile id. 적은 사람으로 시작하고 M66부터 바꿀 수 있다.
    *
    * A plain `string` on purpose: this layer must not depend on `profile/`, and
    * a receipt written by a profile a future build no longer knows about is

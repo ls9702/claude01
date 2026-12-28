@@ -276,6 +276,48 @@ test('길이 아예 없으면 직선 점선이 그대로 남고 아무 말도 �
   await expect(page.getByTestId('map-google-fallback')).toHaveCount(0);
 });
 
+test('항공편은 공항에 서고, 공항버스로 오는 길은 찻길로 그린다', async ({ page }) => {
+  // 일본처럼 버스 노선을 모르는 곳: 대중교통은 빈 답, 찻길만 있다.
+  await openWithGoogle(page, { transit: NO_ROUTE, walk: WALK_ANSWER });
+  await createTrip(page, '벳푸');
+  await addLocatedCard(page, 0, '공항버스 에어라이너', { lat: 33.279, lng: 131.506 });
+  await addLocatedCard(page, 3, '해자 호텔', { lat: 33.281, lng: 131.507 });
+
+  await page.getByTestId('tab-timeline').click();
+  await page.getByTestId('sheet-add').click();
+  await page.getByTestId('wizard-out-date').fill('2027-03-05');
+  await page.getByTestId('wizard-out-dep').fill('06:00');
+  await page.getByTestId('wizard-out-arr').fill('07:55');
+  await page.getByTestId('wizard-out-from').fill('ICN');
+  await page.getByTestId('wizard-out-to').fill('OIT');
+  await page.getByTestId('wizard-in-date').fill('2027-03-07');
+  await page.getByTestId('wizard-in-dep').fill('14:00');
+  await page.getByTestId('wizard-in-arr').fill('15:45');
+  await page.getByTestId('wizard-in-from').fill('OIT');
+  await page.getByTestId('wizard-in-to').fill('ICN');
+  await page.getByTestId('wizard-submit').click();
+  await expect(page.getByTestId('sheet-wizard')).toHaveCount(0);
+  await scheduleCard(page, '공항버스 에어라이너');
+  await scheduleCard(page, '해자 호텔', 4);
+
+  // 귀국편도 같은 공항에 선다. 인천은 어디에도 없다.
+  await openDayScopedMap(page);
+  await expect(page.getByTestId('gmap-marker')).toHaveCount(3);
+  await expect(page.getByTestId('google-map')).toHaveAttribute('data-real-legs', '2');
+  const [first] = await readRouteCalls(page);
+  expect(first.body).toMatchObject({
+    origin: { location: { latLng: { latitude: 33.479, longitude: 131.737 } } },
+    destination: { location: { latLng: { latitude: 33.279, longitude: 131.506 } } },
+  });
+  // 버스 다리는 찻길로, 걸어갈 만한 호텔까지는 걸어서.
+  expect((await readRouteCalls(page)).map((call) => call.mode)).toEqual([
+    'TRANSIT',
+    'DRIVE',
+    'TRANSIT',
+    'WALK',
+  ]);
+});
+
 /* ------------------------------------------------------------------ *
  * 2. 언제 묻지 않는가 (돈이 드는 호출이다)
  * ------------------------------------------------------------------ */

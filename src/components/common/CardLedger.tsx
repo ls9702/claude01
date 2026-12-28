@@ -22,6 +22,7 @@ import { cardSpent } from '../../utils/spend';
 import { formatStamp } from '../../utils/time';
 import Avatar from './Avatar';
 import Icon from './Icon';
+import PayerPicker from './PayerPicker';
 import {
   CHIP_BUTTON_QUIET,
   CHIP_SELECTED,
@@ -111,6 +112,11 @@ export function ExpenseInputRow({
   const [amount, setAmount] = useState('');
   const [label, setLabel] = useState('');
   const [inLocal, setInLocal] = useState(local);
+  /** 고르지 않았으면 적는 사람. 한 번 고르면 시트가 닫힐 때까지 간다 — 한 사람의
+      영수증을 몰아서 적는 일이 흔하고, 고른 이름은 늘 눈앞에 보인다. */
+  const [payer, setPayer] = useState<string | null>(null);
+  const me = useProfileStore((s) => s.profileId);
+  const by = payer ?? me ?? undefined;
 
   const parsed = numberOrUndefined(amount);
   const useLocal = local && inLocal;
@@ -136,7 +142,7 @@ export function ExpenseInputRow({
       finalLabel = trimmed ? `${prefix} ${trimmed}` : prefix;
     }
 
-    const expenseId = addExpense(cardId, finalAmount, finalLabel || undefined);
+    const expenseId = addExpense(cardId, finalAmount, finalLabel || undefined, by);
     setAmount('');
     setLabel('');
     if (expenseId) onAdded?.(expenseId);
@@ -169,16 +175,22 @@ export function ExpenseInputRow({
 
   return (
     <div className="mt-2">
-      {local ? (
-        <div
-          data-testid="expense-mode-toggle"
-          data-mode={inLocal ? 'local' : 'base'}
-          className="mb-2 inline-flex w-fit items-center gap-1 rounded-full bg-sunken p-1"
-        >
-          {modeButton('local', `현지 ${localCurrency}`)}
-          {modeButton('base', `기준 ${currency}`)}
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        {local ? (
+          <div
+            data-testid="expense-mode-toggle"
+            data-mode={inLocal ? 'local' : 'base'}
+            className="inline-flex w-fit items-center gap-1 rounded-full bg-sunken p-1"
+          >
+            {modeButton('local', `현지 ${localCurrency}`)}
+            {modeButton('base', `기준 ${currency}`)}
+          </div>
+        ) : null}
+        <div className="flex min-w-0 items-center gap-2 text-micro font-normal text-ink-muted">
+          <span className="shrink-0">낸 사람</span>
+          <PayerPicker testId="card-expense-by" value={by} onChange={setPayer} />
         </div>
-      ) : null}
+      </div>
 
       <div className="flex items-center gap-2">
         <input
@@ -261,6 +273,7 @@ export default function CardLedger({
 }: CardLedgerProps) {
   const live = useWorkspaceStore((s) => s.workspace.cards[card.id]);
   const removeExpense = useWorkspaceStore((s) => s.removeExpense);
+  const setExpensePayer = useWorkspaceStore((s) => s.setExpensePayer);
   const addComment = useWorkspaceStore((s) => s.addComment);
   const removeComment = useWorkspaceStore((s) => s.removeComment);
   const markRead = useWorkspaceStore((s) => s.markRead);
@@ -323,18 +336,28 @@ export default function CardLedger({
                 data-testid="card-expense-row"
                 data-expense-id={expense.id}
                 data-amount={expense.amount}
-                className="flex h-11 items-center gap-2 rounded-md bg-sunken px-3"
+                className="flex items-center gap-2 rounded-md bg-sunken px-3 pt-2"
               >
-                <LedgerAuthor by={expense.by} />
-                <span className="min-w-0 flex-1 truncate text-label leading-5 font-normal text-ink">
-                  {expense.label?.trim() || '지출'}
-                </span>
-                <span className="shrink-0 text-label leading-5 font-semibold tabular-nums text-ink">
-                  {formatBudget(expense.amount, currency)}
-                </span>
-                <span className="shrink-0 text-micro leading-5 font-normal tabular-nums text-ink-faint">
-                  {formatStamp(expense.at)}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <span className="min-w-0 flex-1 truncate text-label leading-5 font-normal text-ink">
+                      {expense.label?.trim() || '지출'}
+                    </span>
+                    <span className="shrink-0 text-label leading-5 font-semibold tabular-nums text-ink">
+                      {formatBudget(expense.amount, currency)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <PayerPicker
+                      testId="card-expense-payer"
+                      value={expense.by}
+                      onChange={(person) => setExpensePayer(card.id, expense.id, person)}
+                    />
+                    <span className="shrink-0 text-micro leading-5 font-normal tabular-nums text-ink-faint">
+                      {formatStamp(expense.at)}
+                    </span>
+                  </div>
+                </div>
                 <button
                   type="button"
                   data-testid="card-expense-remove"

@@ -7,6 +7,7 @@ import {
   parseSuggestions,
   type AiSuggestion,
 } from '../../ai/prompts';
+import { useProfileDefs } from '../../profile/profile';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { BoardColumn, Id } from '../../types/models';
 import Icon from '../common/Icon';
@@ -34,6 +35,7 @@ export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClos
   const workspace = useWorkspaceStore((s) => s.workspace);
   const addCard = useWorkspaceStore((s) => s.addCard);
 
+  const people = useProfileDefs().length;
   const [wish, setWish] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +56,7 @@ export default function AiSuggestSheet({ tripId, onClose }: { tripId: Id; onClos
     setError(null);
     try {
       const result = await callAi('suggest', {
-        prompt: buildSuggestPrompt(workspace, tripId, wish),
+        prompt: buildSuggestPrompt(workspace, tripId, wish, people),
         system: SUGGEST_SYSTEM,
         schema: SUGGEST_SCHEMA,
       });

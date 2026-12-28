@@ -6,6 +6,7 @@ import Icon, { EmojiIcon } from '../common/Icon';
 import {
   BTN_SIZE_SM,
   CARD_SURFACE_CLASS,
+  CHIP_MONEY,
   CHIP_NEUTRAL,
   SECONDARY_BUTTON_CLASS,
   withBtnSize,
@@ -21,21 +22,25 @@ const ROW_BUTTON_CLASS = withBtnSize(SECONDARY_BUTTON_CLASS, BTN_SIZE_SM);
  * does, but "식사 (점심)" and "먹거리" both happen. Exact match first, then a
  * loose contains either way, then the first column — a card in the wrong column
  * is a two-second drag, a card that failed to be added is a dead end.
+ *
+ * 띄어쓰기는 보지 않는다: 「할 일」 칸을 「할일」로 적어 오는 일이 흔하다 (M66).
  */
 export function matchColumn(
   columns: BoardColumn[],
   columnName: string,
 ): BoardColumn | undefined {
   if (columns.length === 0) return undefined;
-  const wanted = columnName.trim();
+  const plain = (name: string): string => name.replace(/\s+/g, '');
+  const wanted = plain(columnName);
   if (!wanted) return columns[0];
 
-  const exact = columns.find((column) => column.name.trim() === wanted);
+  const exact = columns.find((column) => plain(column.name) === wanted);
   if (exact) return exact;
 
-  const loose = columns.find(
-    (column) => column.name.includes(wanted) || wanted.includes(column.name),
-  );
+  const loose = columns.find((column) => {
+    const name = plain(column.name);
+    return name.includes(wanted) || wanted.includes(name);
+  });
   return loose ?? columns[0];
 }
 
@@ -46,6 +51,7 @@ export default function SuggestionRow({
   column,
   currency,
   added,
+  action = '보드에 추가',
   onAdd,
 }: {
   suggestion: AiSuggestion;
@@ -53,6 +59,7 @@ export default function SuggestionRow({
   column: BoardColumn | undefined;
   currency: string;
   added: boolean;
+  action?: string;
   onAdd: () => void;
 }) {
   return (
@@ -83,7 +90,13 @@ export default function SuggestionRow({
             {suggestion.budget ? (
               <span className={CHIP_NEUTRAL}>
                 <Icon name="wallet" size={16} />
-                {formatBudget(suggestion.budget, currency)}
+                예산 {formatBudget(suggestion.budget, currency)}
+              </span>
+            ) : null}
+            {suggestion.paid ? (
+              <span data-testid="ai-suggestion-paid" className={CHIP_MONEY}>
+                <Icon name="receipt" size={16} />
+                낸 돈 {formatBudget(suggestion.paid, currency)}
               </span>
             ) : null}
           </div>
@@ -97,7 +110,7 @@ export default function SuggestionRow({
           disabled={added || !column}
           className={ROW_BUTTON_CLASS}
         >
-          {added ? '추가됨' : '보드에 추가'}
+          {added ? '추가됨' : action}
         </button>
       </div>
     </li>

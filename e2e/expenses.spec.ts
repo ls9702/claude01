@@ -212,3 +212,33 @@ test('일정표가 일자별·시트별 지출 합계를 보여준다', async ({
   // 영수증을 지워도 필요 예산은 그대로다 — 계획은 계획이다 (M25).
   await expect(page.getByTestId('spend-summary-sheet')).toHaveAttribute('data-budget', '20000');
 });
+
+test('낸 사람을 골라 적고, 적은 뒤에도 바꾼다', async ({ page }) => {
+  await createTrip(page, '오사카 정산');
+  await addCard(page, 3, '해자 호텔');
+  await openCard(page, '해자 호텔');
+
+  // 고르지 않으면 적는 사람이다.
+  await expect(page.getByTestId('card-expense-by')).toHaveAttribute('data-profile', 'song');
+  await addExpense(page, '311792', '숙박비');
+  const payer = page.getByTestId('card-expense-payer');
+  await expect(payer).toHaveAttribute('data-profile', 'song');
+
+  await payer.click();
+  await expect(page.getByTestId('payer-option')).toHaveCount(2);
+  await page.getByTestId('payer-option').nth(1).click();
+  await expect(page.getByTestId('payer-menu')).toHaveCount(0);
+  await expect(payer).toHaveAttribute('data-profile', 'hoyabom');
+
+  // 처음부터 다른 사람으로 적는다.
+  await page.getByTestId('card-expense-by').click();
+  await page.getByTestId('payer-option').nth(1).click();
+  await addExpense(page, '8354', '숙박세');
+  await expect(payer.nth(1)).toHaveAttribute('data-profile', 'hoyabom');
+  await expect(page.getByTestId('card-expense-total')).toHaveAttribute('data-total', '320146');
+
+  await waitForPersisted(page, '숙박세');
+  await page.reload();
+  await openCard(page, '해자 호텔');
+  await expect(payer.first()).toHaveAttribute('data-profile', 'hoyabom');
+});

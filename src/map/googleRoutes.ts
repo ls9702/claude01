@@ -48,8 +48,8 @@ export interface RoutePoint {
   lng: number;
 }
 
-/** 이 앱이 구글에 묻는 두 가지 이동수단. */
-export type RouteTravelMode = 'TRANSIT' | 'WALK';
+/** 이 앱이 구글에 묻는 이동수단. 찻길은 버스나 택시로 가는 다리에만 묻는다 (M66). */
+export type RouteTravelMode = 'TRANSIT' | 'DRIVE' | 'WALK';
 
 /** 엔드포인트. 스펙이 통째로 맞춰 볼 수 있게 상수로. */
 export const ROUTES_ENDPOINT = 'https://routes.googleapis.com/directions/v2:computeRoutes';
@@ -336,8 +336,8 @@ function isWalkInDisguise(route: RouteLegResult): boolean {
 }
 
 /**
- * 한 다리의 실제 경로 — 대중교통으로, 없으면 **걸을 만한 거리에 한해** 걸어서,
- * 그것도 없으면 `null`(점선 직선).
+ * 한 다리의 실제 경로 — 대중교통으로, 없으면 버스나 택시로 가는 다리는 찻길로,
+ * 나머지는 **걸을 만한 거리에 한해** 걸어서, 그것도 없으면 `null`(점선 직선).
  *
  * 캐시는 (출발, 도착, 이동수단)마다다. 그래서 대중교통이 빈 답이었던 다리는 다음
  * 번에도 대중교통을 묻지 않고 바로 걷는 길의 기억으로 간다.
@@ -346,18 +346,22 @@ export async function routeLeg(
   apiKey: string,
   from: RoutePoint,
   to: RoutePoint,
+  byRoad = false,
 ): Promise<RouteLegResult | null> {
   if (!apiKey) return null;
 
-  const transitKey = routeCacheKey(from, to, 'TRANSIT');
-  let transit: RouteLegResult | null;
-  if (legCache.has(transitKey)) {
-    transit = legCache.get(transitKey) ?? null;
-  } else {
-    transit = await callComputeRoutes(apiKey, from, to, 'TRANSIT');
-    legCache.set(transitKey, transit);
-  }
+  const ask = async (mode: RouteTravelMode): Promise<RouteLegResult | null> => {
+    const key = routeCacheKey(from, to, mode);
+    if (!legCache.has(key)) legCache.set(key, await callComputeRoutes(apiKey, from, to, mode));
+    return legCache.get(key) ?? null;
+  };
+
+  const transit = await ask('TRANSIT');
   const walkable = haversineKm(from, to) <= WALK_FALLBACK_MAX_KM;
+  if (byRoad && (!transit || isWalkInDisguise(transit))) {
+    const drive = await ask('DRIVE');
+    if (drive) return drive;
+  }
   if (transit && isWalkInDisguise(transit)) return walkable ? { ...transit, mode: 'WALK' } : null;
   if (transit) return transit;
 
@@ -365,11 +369,7 @@ export async function routeLeg(
   // 오해를 하나 막는다.
   if (!walkable) return null;
 
-  const walkKey = routeCacheKey(from, to, 'WALK');
-  if (legCache.has(walkKey)) return legCache.get(walkKey) ?? null;
-  const walk = await callComputeRoutes(apiKey, from, to, 'WALK');
-  legCache.set(walkKey, walk);
-  return walk;
+  return ask('WALK');
 }
 
 /* ------------------------------------------------------------------ *
@@ -382,6 +382,8 @@ export interface RoutePair {
   toCardId: string;
   from: RoutePoint;
   to: RoutePoint;
+  /** 버스나 택시로 가는 다리 — {@link RouteStop.byRoad}. */
+  byRoad: boolean;
 }
 
 /**
@@ -401,6 +403,7 @@ export function routeLegPairs(stops: readonly RouteStop[]): RoutePair[] {
       toCardId: to.cardId,
       from: { lat: from.lat, lng: from.lng },
       to: { lat: to.lat, lng: to.lng },
+      byRoad: to.byRoad === true,
     });
   }
   return pairs;
@@ -413,7 +416,7 @@ export function routeLegPairs(stops: readonly RouteStop[]): RoutePair[] {
  * 켜도, 같은 지문이면 한 번도 더 묻지 않는다.
  */
 export function routeDayFingerprint(dayId: string, stops: readonly RouteStop[]): string {
-  return `${dayId}|${stops.map((stop) => `${stop.cardId}@${keyPoint(stop)}`).join('>')}`;
+  return `${dayId}|${stops.map((stop) => `${stop.cardId}@${keyPoint(stop)}${stop.byRoad ? '~' : ''}`).join('>')}`;
 }
 
 /**

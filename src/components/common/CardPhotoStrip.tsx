@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { deletePhotoBlobs, putPhotoBlob, usePhotoUrl } from '../../stores/photoBlobs';
+import { schedulePhotoGc } from '../../stores/photoGc';
 import { MAX_PHOTOS_PER_CARD, useWorkspaceStore } from '../../stores/workspaceStore';
 import type { Id } from '../../types/models';
 import { newId } from '../../utils/ids';
 import { preparePhoto } from '../../utils/photos';
+import ConfirmDialog from './ConfirmDialog';
 import Icon from './Icon';
 import PhotoLightbox from './PhotoLightbox';
 import { SECTION_TITLE_CLASS } from './formStyles';
@@ -16,30 +18,45 @@ const READ_FAILED_MESSAGE = '사진을 읽지 못했어요';
 interface ThumbProps {
   id: Id;
   onOpen: () => void;
+  onRemove: () => void;
 }
 
 /** One 80×80 thumbnail. A missing blob is a sunken tile, not a broken image. */
-function Thumb({ id, onOpen }: ThumbProps) {
+function Thumb({ id, onOpen, onRemove }: ThumbProps) {
   const url = usePhotoUrl(id);
 
   return (
-    <button
-      type="button"
-      data-testid="card-photo-thumb"
-      data-photo-id={id}
-      data-loaded={url ? 'true' : 'false'}
-      aria-label="사진 크게 보기"
-      onClick={onOpen}
-      className="h-20 w-20 shrink-0 overflow-hidden rounded-md bg-sunken outline-none transition-shadow duration-[140ms] ease-quick focus-visible:ring-2 focus-visible:ring-line-strong"
-    >
-      {url ? (
-        <img src={url} alt="" className="h-full w-full object-cover" />
-      ) : (
-        <span className="grid h-full w-full place-items-center text-ink-faint">
-          <Icon name="camera" size={20} />
+    <div className="relative h-20 w-20 shrink-0">
+      <button
+        type="button"
+        data-testid="card-photo-thumb"
+        data-photo-id={id}
+        data-loaded={url ? 'true' : 'false'}
+        aria-label="사진 크게 보기"
+        onClick={onOpen}
+        className="h-full w-full overflow-hidden rounded-md bg-sunken outline-none transition-shadow duration-[140ms] ease-quick focus-visible:ring-2 focus-visible:ring-line-strong"
+      >
+        {url ? (
+          <img src={url} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <span className="grid h-full w-full place-items-center text-ink-faint">
+            <Icon name="camera" size={20} />
+          </span>
+        )}
+      </button>
+      {/* 보이는 것은 24px 동그라미, 눌리는 것은 36px. 더 키우면 사진 한가운데를 덮는다. */}
+      <button
+        type="button"
+        data-testid="card-photo-remove"
+        aria-label="사진 삭제"
+        onClick={onRemove}
+        className="group absolute right-0 top-0 flex h-9 w-9 items-start justify-end p-1"
+      >
+        <span className="grid h-6 w-6 place-items-center rounded-full bg-ink/70 text-surface transition-colors duration-[140ms] ease-quick group-hover:bg-ink">
+          <Icon name="close" size={16} />
         </span>
-      )}
-    </button>
+      </button>
+    </div>
   );
 }
 
@@ -64,9 +81,11 @@ function Thumb({ id, onOpen }: ThumbProps) {
 export default function CardPhotoStrip({ cardId }: { cardId: Id }) {
   const photos = useWorkspaceStore((s) => s.workspace.cards[cardId]?.photos);
   const addPhoto = useWorkspaceStore((s) => s.addPhoto);
+  const removePhoto = useWorkspaceStore((s) => s.removePhoto);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<Id | null>(null);
   /** Guards `setState` after the sheet was dismissed mid-compression. */
   const live = useRef(true);
 
@@ -171,9 +190,15 @@ export default function CardPhotoStrip({ cardId }: { cardId: Id }) {
         </span>
       </div>
 
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+      {/* 둘레의 4px은 초점 테두리의 자리다 — 가로로 넘기는 상자는 밖을 자른다. */}
+      <div className="-mx-1 mt-1 flex gap-2 overflow-x-auto p-1">
         {(photos ?? []).map((photo, index) => (
-          <Thumb key={photo.id} id={photo.id} onOpen={() => setLightbox(index)} />
+          <Thumb
+            key={photo.id}
+            id={photo.id}
+            onOpen={() => setLightbox(index)}
+            onRemove={() => setRemoving(photo.id)}
+          />
         ))}
 
         {/* A `<label>` wrapping a hidden input, not a button that clicks one:
@@ -232,6 +257,21 @@ export default function CardPhotoStrip({ cardId }: { cardId: Id }) {
           cardId={cardId}
           startIndex={lightbox}
           onClose={() => setLightbox(null)}
+        />
+      ) : null}
+
+      {removing !== null ? (
+        <ConfirmDialog
+          title="사진을 삭제할까요?"
+          description="사진은 되돌릴 수 없어요."
+          confirmLabel="삭제"
+          onConfirm={() => {
+            removePhoto(cardId, removing);
+            schedulePhotoGc();
+            setRemoving(null);
+          }}
+          onCancel={() => setRemoving(null)}
+          testId="photo-delete-confirm"
         />
       ) : null}
     </section>

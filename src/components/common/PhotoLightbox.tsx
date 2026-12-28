@@ -231,7 +231,7 @@ export default function PhotoLightbox({
               event.stopPropagation();
               setAsking(true);
             }}
-            className="inline-flex h-11 items-center justify-center gap-1 rounded-md px-4 text-body font-semibold text-danger transition-colors duration-[140ms] ease-quick hover:bg-surface/10"
+            className="inline-flex h-11 items-center justify-center gap-1 rounded-md bg-surface px-4 text-body font-semibold text-danger transition-colors duration-[140ms] ease-quick hover:bg-danger-wash"
           >
             <Icon name="trash" size={20} />
             삭제

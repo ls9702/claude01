@@ -332,14 +332,14 @@ test('그래프의 항목별 합과 사람별 합은 저마다 쓴 돈과 같다
   ]);
   await expect(page.getByTestId('stats-graph-columns')).toContainText('보드에만 있는 카드까지');
 
-  // 한 카드의 영수증도 적은 사람마다 나뉜다. 「함께」와 적은 사람 없음은 다른 줄이다.
+  // 한 카드의 영수증도 낸 사람마다 나뉜다. 「함께」와 낸 사람 모름은 다른 줄이다.
   expect(await graphLines(page, 'spenders')).toEqual([
     ['song', 370_000, 45],
     ['hoyabom', 350_000, 43],
     ['together', 100_000, 12],
     ['unsigned', 2_000, 0],
   ]);
-  await expect(graphRows(page, 'spenders').last()).toContainText('적은 사람 없음');
+  await expect(graphRows(page, 'spenders').last()).toContainText('낸 사람 모름');
   await expect(graphRows(page, 'spenders').last()).toContainText('1% 미만');
   await expect(page.getByTestId('stats-graph-savers')).toHaveCount(0);
 });
