@@ -7,12 +7,16 @@
  * | {@link loadChat}   | `GET    chat.php?profile=&id=`                       |
  * | {@link deleteChat} | `DELETE chat.php?profile=&id=`                       |
  * | {@link stopChat}   | `POST   chat.php?profile=&id=&stop=1`                |
+ * | {@link renameChat} | `POST   chat.php?profile=&id=&rename=1`              |
+ * | {@link shareChat}  | `POST   chat.php?profile=&id=&share=1`               |
  * | {@link sendChat}   | `POST   chat.php?profile=[&id=]` → `text/event-stream` |
  *
  * 대화는 **서버에** 산다. 워크스페이스(동기화되는 여행 데이터)에 넣지 않은
  * 이유는 둘이다: 스키마가 얼어 있고, 병합 규칙이 필요한 데이터가 아니다 — 한
- * 사람이 한 번에 한 줄씩 덧붙일 뿐이다. 서버에 있으니 폰에서 묻고 노트북에서
- * 이어 묻는다.
+ * 번에 한 줄씩 덧붙일 뿐이다. 서버에 있으니 폰에서 묻고 노트북에서 이어 묻는다.
+ *
+ * `profile` 자리에는 사람 대신 {@link TOGETHER}가 올 수 있다 — 일행이 함께 묻는
+ * 대화다 (M66).
  *
  * 답은 흘러온다(SSE). 연결이 끊겨도 서버는 답을 끝까지 써서 저장하므로, 화면은
  * {@link loadChat}으로 이어 붙인다 — 지하철에서 물어본 답이 사라지지 않는다.
@@ -36,10 +40,21 @@ const QUICK_TIMEOUT_MS = 15_000;
 /** 한 질문의 최대 길이. 서버도 같은 수를 강제한다. */
 export const MAX_CHAT_INPUT = 2000;
 
+/** 제목의 최대 길이. 서버의 자동 제목과 같다. */
+export const MAX_CHAT_TITLE = 40;
+
+/** 일행이 함께 묻는 자리 (M66). */
+export const TOGETHER = 'together';
+
+/** 대화가 사는 자리 — 한 사람이거나, 모두이거나. */
+export type ChatSeat = ProfileId | typeof TOGETHER;
+
 export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   at: number;
+  /** 함께 묻는 대화에서 이 말을 한 사람. 혼자 묻는 대화에는 없다. */
+  by: string | null;
   citations: AiCitation[];
   /** AI가 보드에 담자고 내민 카드들. */
   cards: AiSuggestion[];
@@ -51,12 +66,12 @@ export interface ChatSummary {
   id: string;
   title: string;
   updatedAt: number;
+  /** 서버가 아직 마지막 답을 쓰는 중이다. */
+  pending: boolean;
 }
 
 export interface Chat extends ChatSummary {
   messages: ChatMessage[];
-  /** 서버가 아직 마지막 답을 쓰는 중이다. */
-  pending: boolean;
 }
 
 /** 답이 흘러오는 동안 화면이 받는 것들. */
@@ -78,7 +93,12 @@ const num = (value: unknown): number => (typeof value === 'number' ? value : 0);
 
 function parseSummary(raw: unknown): ChatSummary | null {
   if (!isRecord(raw) || text(raw.id) === '') return null;
-  return { id: text(raw.id), title: text(raw.title) || '새 대화', updatedAt: num(raw.updatedAt) };
+  return {
+    id: text(raw.id),
+    title: text(raw.title) || '새 대화',
+    updatedAt: num(raw.updatedAt),
+    pending: raw.pending === true,
+  };
 }
 
 export function parseMessage(raw: unknown): ChatMessage | null {
@@ -87,6 +107,7 @@ export function parseMessage(raw: unknown): ChatMessage | null {
     role: raw.role,
     text: text(raw.text),
     at: num(raw.at),
+    by: text(raw.by) || null,
     citations: parseCitations(raw.citations),
     cards: parseSuggestions({ suggestions: raw.cards }),
     stopped: raw.stopped === true,
@@ -201,8 +222,9 @@ async function request(
 async function requestJson(
   method: 'GET' | 'POST' | 'DELETE',
   query: Record<string, string>,
+  body?: unknown,
 ): Promise<unknown> {
-  const response = await request(method, query, AbortSignal.timeout?.(QUICK_TIMEOUT_MS));
+  const response = await request(method, query, AbortSignal.timeout?.(QUICK_TIMEOUT_MS), body);
   try {
     return await response.json();
   } catch {
@@ -210,42 +232,56 @@ async function requestJson(
   }
 }
 
-/** 이 사람의 대화들, 최근 것부터. */
-export async function listChats(profile: ProfileId): Promise<ChatSummary[]> {
-  const body = await requestJson('GET', { profile });
+/** 이 자리의 대화들, 최근 것부터. */
+export async function listChats(seat: ChatSeat): Promise<ChatSummary[]> {
+  const body = await requestJson('GET', { profile: seat });
   const raw = isRecord(body) && Array.isArray(body.chats) ? body.chats : [];
   return raw.map(parseSummary).filter((chat): chat is ChatSummary => chat !== null);
 }
 
-export async function loadChat(profile: ProfileId, id: string): Promise<Chat> {
-  const body = await requestJson('GET', { profile, id });
+export async function loadChat(seat: ChatSeat, id: string): Promise<Chat> {
+  const body = await requestJson('GET', { profile: seat, id });
   const summary = parseSummary(body);
   if (!summary || !isRecord(body) || !Array.isArray(body.messages)) throw new AiError('parse');
   return {
     ...summary,
-    pending: body.pending === true,
     messages: body.messages.map(parseMessage).filter((m): m is ChatMessage => m !== null),
   };
 }
 
-export async function deleteChat(profile: ProfileId, id: string): Promise<void> {
-  await requestJson('DELETE', { profile, id });
+export async function deleteChat(seat: ChatSeat, id: string): Promise<void> {
+  await requestJson('DELETE', { profile: seat, id });
 }
 
 /** 쓰던 답을 멈춘다. 답의 `done`은 열려 있는 스트림으로 온다. */
-export async function stopChat(profile: ProfileId, id: string): Promise<void> {
-  await requestJson('POST', { profile, id, stop: '1' });
+export async function stopChat(seat: ChatSeat, id: string): Promise<void> {
+  await requestJson('POST', { profile: seat, id, stop: '1' });
+}
+
+export async function renameChat(seat: ChatSeat, id: string, title: string): Promise<ChatSummary> {
+  const chat = parseSummary(await requestJson('POST', { profile: seat, id, rename: '1' }, { title }));
+  if (!chat) throw new AiError('parse');
+  return chat;
+}
+
+/** 내 대화를 「함께」로 옮긴다. `name`은 지금까지의 내 질문에 붙는다. */
+export async function shareChat(from: ProfileId, id: string, name: string): Promise<ChatSummary> {
+  const chat = parseSummary(await requestJson('POST', { profile: from, id, share: '1' }, { name }));
+  if (!chat) throw new AiError('parse');
+  return chat;
 }
 
 /** 한 번의 질문. 답이 끝나면 돌아오고, `done` 없이 끊기면 `network`를 던진다. */
 export async function sendChat(
-  profile: ProfileId,
+  seat: ChatSeat,
   chatId: string | null,
-  input: { text: string; context: string },
+  /** 함께 물을 때는 누가 묻는지도 — `by`는 화면이, `name`은 모델이 본다. */
+  input: { text: string; context: string; by?: ProfileId; name?: string },
   onEvent: (event: ChatEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const query: Record<string, string> = chatId === null ? { profile } : { profile, id: chatId };
+  const query: Record<string, string> =
+    chatId === null ? { profile: seat } : { profile: seat, id: chatId };
   const response = await within(STREAM_IDLE_MS, request('POST', query, signal, input));
   if (!response.body) throw new AiError('parse');
 

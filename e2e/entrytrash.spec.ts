@@ -197,6 +197,8 @@ test.describe('데스크톱', () => {
     const toast = page.getByTestId('undo-toast');
     await expect(toast).toContainText('삭제됨');
     await expect(toast).toContainText('츠텐카쿠');
+    // dnd-kit은 드래그가 끝난 뒤 50ms 동안 누르기를 삼킨다. 사람 손은 그보다 늦다.
+    await page.waitForTimeout(100);
     await page.getByTestId('undo-action').click();
 
     const entry = page.getByTestId('timeline-entry');

@@ -81,4 +81,9 @@ describe('parseMessage', () => {
     ]);
     expect(message?.cards).toHaveLength(1);
   });
+
+  it('함께 묻는 대화에서만 물은 사람이 있다', () => {
+    expect(parseMessage({ role: 'user', text: '환전은요?', by: 'hoyabom' })?.by).toBe('hoyabom');
+    expect(parseMessage({ role: 'user', text: '환전은요?' })?.by).toBeNull();
+  });
 });

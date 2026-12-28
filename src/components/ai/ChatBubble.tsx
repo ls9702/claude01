@@ -2,8 +2,10 @@ import { useMemo } from 'react';
 import type { ChatMessage } from '../../ai/chatClient';
 import { parseChatText, type TextSpan } from '../../ai/chatText';
 import type { AiSuggestion } from '../../ai/prompts';
+import { isProfileId, useProfileDef, type ProfileId } from '../../profile/profile';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { BoardColumn, Id } from '../../types/models';
+import Avatar from '../common/Avatar';
 import Icon from '../common/Icon';
 import SuggestionRow, { matchColumn } from './SuggestionRow';
 
@@ -138,23 +140,56 @@ function sourceLabel(title: string, uri: string): string {
   }
 }
 
-/** 대화의 한 줄 — 내 말은 오른쪽 말풍선, 답은 말풍선 없이 본문으로. */
-export default function ChatBubble({
-  message,
-  tripId,
-}: {
-  message: ChatMessage;
-  tripId: Id | undefined;
-}) {
-  if (message.role === 'user') {
+/** 질문 하나. 내 말은 오른쪽, 일행의 말은 메모 탭처럼 얼굴과 이름을 달고 왼쪽. */
+function Question({ message, me }: { message: ChatMessage; me: ProfileId }) {
+  const own = message.by === null || message.by === me;
+  const known = isProfileId(message.by);
+  const author = useProfileDef(isProfileId(message.by) ? message.by : 'song');
+  const bubble = (
+    <p className="min-w-0 max-w-full whitespace-pre-wrap break-words rounded-lg bg-sunken px-3 py-2 text-body font-normal text-ink">
+      {message.text}
+    </p>
+  );
+
+  if (own) {
     return (
       <li data-testid="ai-chat-message" data-role="user" className="flex justify-end">
-        <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-lg bg-sunken px-3 py-2 text-body font-normal text-ink">
-          {message.text}
-        </p>
+        <div className="max-w-[85%] min-w-0">{bubble}</div>
       </li>
     );
   }
+  return (
+    <li data-testid="ai-chat-message" data-role="user" className="flex items-end gap-1.5">
+      {/* 한 줄짜리 말풍선과 같은 높이 — 얼굴이 그 줄의 가운데에 선다. */}
+      <span className="flex h-10 w-[18px] shrink-0 items-center">
+        <Avatar id={message.by ?? ''} size="sm" />
+      </span>
+      <div className="flex max-w-[85%] min-w-0 flex-col items-start">
+        {known ? (
+          <span
+            data-testid="ai-chat-author"
+            className="mb-1 max-w-full truncate text-micro text-ink-muted"
+          >
+            {author.label}
+          </span>
+        ) : null}
+        {bubble}
+      </div>
+    </li>
+  );
+}
+
+/** 대화의 한 줄 — 질문은 말풍선, 답은 말풍선 없이 본문으로. */
+export default function ChatBubble({
+  message,
+  me,
+  tripId,
+}: {
+  message: ChatMessage;
+  me: ProfileId;
+  tripId: Id | undefined;
+}) {
+  if (message.role === 'user') return <Question message={message} me={me} />;
 
   return (
     <li data-testid="ai-chat-message" data-role="assistant" className="space-y-3">

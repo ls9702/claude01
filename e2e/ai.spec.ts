@@ -226,9 +226,19 @@ test('대화는 답과 출처를 보여주고, 닫았다 열어도 이어진다'
   await ask(page, '환전은요?');
   await expect(answers(page)).toHaveCount(2);
 
+  // 다시 열면 지난 대화의 목록이 먼저다.
   await page.getByTestId('sheet-close').click();
   await page.getByTestId('ai-ask-open').click();
+  await expect(page.getByTestId('ai-chat-row')).toHaveCount(1);
+  await expect(answers(page)).toHaveCount(0);
+  await page.getByTestId('ai-chat-open').click();
   await expect(answers(page)).toHaveCount(2);
+
+  // 뒤로 가기(여기서는 Escape)도 한 층씩이다: 대화 → 목록 → 닫힘.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('ai-chat-row')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('ai-chat')).toHaveCount(0);
 });
 
 test('대화는 사람마다 따로고, 새로 만들고 지울 수 있다', async ({ page }) => {
@@ -349,6 +359,7 @@ test('대화에서 내민 카드를 보드에 담는다', async ({ page }) => {
   await page.getByTestId('sheet-close').click();
   await expect(page.getByTestId('board-card').filter({ hasText: '이치란 라멘 도톤보리' })).toHaveCount(1);
   await page.getByTestId('ai-ask-open').click();
+  await page.getByTestId('ai-chat-open').click();
   await expect(page.getByTestId('ai-suggestion-add').first()).toBeDisabled();
 });
 
@@ -376,6 +387,7 @@ test('이미 낸 돈은 예산이 아니라 지출로 담기고, 있던 카드�
   await page.getByTestId('card-expense-remove').click();
   await page.getByTestId('sheet-close').click();
   await page.getByTestId('ai-ask-open').click();
+  await page.getByTestId('ai-chat-open').click();
   await expect(add).toHaveText('지출 기록');
   await add.click();
   await expect(add).toHaveText('추가됨');

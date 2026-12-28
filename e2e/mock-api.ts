@@ -15,6 +15,7 @@ import type { AddressInfo } from 'node:net';
  *   /ai.php    GET  ?ping=1  → 200 {ok:true, ai:true|false}
  *              POST          → 200 {text, json?, citations}
  *   /chat.php  GET ?profile=[&id=] · DELETE · POST → text/event-stream (M58)
+ *              POST &rename=1 · &share=1, `profile=together` (M66)
  *   /image.php GET  ?id=     → 200 image/jpeg <bytes> | 404 {error}
  *              PUT  ?id=     → 200 {ok:true}          | 413 {error}
  *              DELETE ?id=   → 200 {ok:true}   (idempotent, as in the original)
@@ -62,6 +63,9 @@ export interface MockChatCall {
   profile: string;
   text: string;
   context: string;
+  /** 함께 묻는 대화에서 물은 사람 (M66). */
+  by?: string;
+  name?: string;
 }
 
 /** How the mock answers a 장소 검색 call (M28). */
@@ -640,7 +644,11 @@ export async function startMockApi(
         const pending = chatAnswers.has(chat.id);
         send(res, 200, { ...summary(chat), messages: chat.messages, pending });
       } else {
-        send(res, 200, { chats: [...mine].sort((a, b) => b.updatedAt - a.updatedAt).map(summary) });
+        send(res, 200, {
+          chats: [...mine]
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .map((row) => ({ ...summary(row), pending: chatAnswers.has(row.id) })),
+        });
       }
       return;
     }
@@ -657,9 +665,32 @@ export async function startMockApi(
     }
 
     void readBody(req).then((raw) => {
-      const input = JSON.parse(raw ?? '{}') as { text: string; context: string };
-      chatCalls = [...chatCalls, { profile, ...input }];
-      if (mine.some((row) => chatAnswers.has(row.id))) {
+      const input = JSON.parse(raw ?? '{}') as MockChatCall & { title?: string };
+      const writing = mine.some((row) => chatAnswers.has(row.id));
+      if (chat && (url.searchParams.has('rename') || url.searchParams.has('share'))) {
+        if (writing) {
+          send(res, 409, { error: 'busy', detail: '아직 답을 쓰고 있어요. 끝나면 다시 해 주세요.' });
+          return;
+        }
+        if (url.searchParams.has('rename')) {
+          chat.title = (input.title ?? '').trim().slice(0, 40);
+        } else {
+          for (const message of chat.messages) {
+            if (message.role === 'user') Object.assign(message, { by: profile, name: input.name });
+          }
+          chat.updatedAt = Date.now();
+          chats.set('together', [...(chats.get('together') ?? []), chat]);
+          chats.set(profile, mine.filter((row) => row !== chat));
+        }
+        send(res, 200, summary(chat));
+        return;
+      }
+      if (profile === 'together' && !input.by) {
+        send(res, 400, { error: 'bad_request', detail: '누가 묻는지 알 수 없어요.' });
+        return;
+      }
+      chatCalls = [...chatCalls, { ...input, profile }];
+      if (writing) {
         send(res, 409, { error: 'busy', detail: '아직 앞의 답을 쓰고 있어요. 끝나면 다시 물어봐 주세요.' });
         return;
       }
@@ -674,7 +705,12 @@ export async function startMockApi(
         messages: [],
       };
       if (!chat) chats.set(profile, [...mine, row]);
-      row.messages.push({ role: 'user', text: input.text, at: Date.now() });
+      row.messages.push({
+        role: 'user',
+        text: input.text,
+        at: Date.now(),
+        ...(profile === 'together' ? { by: input.by, name: input.name } : {}),
+      });
 
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', ...CORS });
       const emit = (event: unknown): void => {

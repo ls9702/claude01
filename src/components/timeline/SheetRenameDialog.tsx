@@ -47,7 +47,9 @@ export default function SheetRenameDialog({ sheet, onClose }: SheetRenameDialogP
         autoFocus
         onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') submit();
+          // 한글을 짓는 중의 Enter는 글자를 맺는 것이지 저장이 아니다 (M23).
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          submit();
         }}
         className={INPUT_CLASS}
       />
