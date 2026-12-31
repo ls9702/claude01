@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   GOOGLE_MAP_ID,
   googleMarkerLibrary,
@@ -11,7 +11,7 @@ import {
   type GoogleMarkerLibrary,
   type GooglePolyline,
 } from '../../map/googleLoader';
-import { DIRECTIONS_LABEL, directionsUrl, previousStopMap } from '../../map/directions';
+import { directionsUrl, previousStopMap } from '../../map/directions';
 import { fitCapPoints } from '../../map/fitCap';
 import { MY_LOCATION_HEX, type GeoFix } from '../../map/geolocate';
 import {
@@ -35,17 +35,11 @@ import {
   type LegLook,
 } from '../../map/routeLines';
 import type { RouteStop } from '../../timeline/route';
-import type { BoardColumn, Card, Id } from '../../types/models';
-import { formatBudget } from '../../utils/money';
-import { cardCommentCount, cardSpent } from '../../utils/spend';
-import { formatDuration } from '../../utils/time';
+import type { BoardColumn, Card, GeoPoint, Id } from '../../types/models';
 import Icon from '../common/Icon';
 import {
-  CHIP_MONEY,
-  CHIP_NEUTRAL,
   DANGER_TEXT_BUTTON_CLASS,
   PRIMARY_BUTTON_CLASS,
-  SECONDARY_BUTTON_CLASS,
 } from '../common/formStyles';
 import GourmetLayer from './GourmetLayer';
 import type { UserGourmetSpot } from '../../gourmet/userSpots';
@@ -56,7 +50,19 @@ import {
   createUserGourmetPinElement,
   type RideSign,
 } from './googlePin';
+import { claimMapPopup, registerMapPopup } from './mapLayerSlots';
+import {
+  bindPin,
+  CardChips,
+  CardHead,
+  cardHoverBody,
+  MapPopup,
+  pinTitle,
+  PlaceLinks,
+  useBeside,
+} from './pinCards';
 import type { RouteDrawing } from './RouteLayer';
+import { UserSpotFacts } from './UserGourmetLayer';
 import {
   DESTINATION_ZOOM,
   FIT_MAX_ZOOM,
@@ -91,7 +97,7 @@ interface GoogleMapViewProps {
   routePoints: readonly { lat: number; lng: number }[];
   routeKey: string;
   /** 맞출 것이 하나도 없을 때 앉을 자리 — 여행의 목적지 (M12). */
-  fallback?: { lat: number; lng: number };
+  fallback?: GeoPoint;
   /**
    * 「경로」 줄에서 고른 **한 날** (M42) — 실제 경로를 물어볼 유일한 조건.
    *
@@ -185,6 +191,23 @@ function lineIcons(
   return [arrow];
 }
 
+/** 지도에 선 핀 하나와, 거기 단 마우스 카드를 푸는 함수. */
+interface PinRecord {
+  marker: GoogleMarker;
+  element: HTMLElement;
+  unbind: () => void;
+}
+
+/** 한 층의 핀을 전부 지도에서 뗀다. */
+function removePins(pins: { current: PinRecord[] }): void {
+  for (const { marker, element, unbind } of pins.current) {
+    unbind();
+    marker.map = null;
+    element.remove();
+  }
+  pins.current = [];
+}
+
 /** 아무것도 안 넘어왔을 때의 「우리 맛집」 목록 — 신원이 고정이라 효과가 헛돌지 않는다. */
 const EMPTY_SPOTS: readonly UserGourmetSpot[] = [];
 
@@ -203,7 +226,7 @@ const legKey = (index: number, fromCardId: Id, toCardId: Id): string =>
  *
  * React가 DOM을 만들지 않는 컴포넌트다: 지도·핀·선은 구글이 자기 방식으로
  * 그리므로 여기서는 `useRef`에 담아 직접 붙이고 뗀다. React가 그리는 것은
- * 컨테이너 하나와, 핀을 눌렀을 때 아래에서 올라오는 카드 팝업 하나뿐이다.
+ * 컨테이너 하나와, 핀을 눌렀을 때 뜨는 카드 팝업 하나뿐이다.
  *
  * 실패는 조용하다 — 스크립트가 막히거나 구글이 키를 거절하면
  * {@link GoogleMapViewProps.onFail}을 부르고, 화면은 안내 한 줄과 함께 OSM으로
@@ -235,7 +258,7 @@ export default function GoogleMapView({
   const mapsRef = useRef<GoogleMapsApi | null>(null);
   const mapRef = useRef<GoogleMap | null>(null);
   const markerLibRef = useRef<GoogleMarkerLibrary | null>(null);
-  const markersRef = useRef<{ marker: GoogleMarker; element: HTMLElement }[]>([]);
+  const markersRef = useRef<PinRecord[]>([]);
   const linesRef = useRef<GooglePolyline[]>([]);
   /** 다리 가운데의 「23분」 칩들 — 선과 같이 났다 같이 사라진다. */
   const chipsRef = useRef<{ marker: GoogleMarker; element: HTMLElement }[]>([]);
@@ -243,19 +266,13 @@ export default function GoogleMapView({
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   /** 열려 있는 카드 팝업 — 핀 하나를 눌렀을 때. */
   const [openCardId, setOpenCardId] = useState<Id | null>(null);
-  /**
-   * 카드 팝업이 열린 횟수 (M43) — 맛집 팝업에게 물러나라고 말하는 신호.
-   *
-   * 두 팝업은 화면의 **같은 자리**(아래 두 칸)에 뜬다. 한쪽이 열릴 때 다른
-   * 쪽이 닫히지 않으면 두 장이 겹치고, 그 아래 장의 버튼은 누를 수 없다.
-   */
-  const [cardPopupToken, setCardPopupToken] = useState(0);
+  const beside = useBeside();
+  /** 카드·주변 맛집·내 맛집의 팝업은 한 번에 하나만 열린다 (`mapLayerSlots`). */
+  useEffect(() => registerMapPopup('card', () => setOpenCardId(null)), []);
   const openCardPopup = (cardId: Id) => {
+    claimMapPopup('card');
     setOpenCardId(cardId);
-    setCardPopupToken((current) => current + 1);
   };
-  /** 맛집 팝업이 열렸다는 신호를 받는 쪽 — 효과의 의존성이라 신원이 고정이어야 한다. */
-  const closeCardPopup = useCallback(() => setOpenCardId(null), []);
   /**
    * 구글이 답해 준 실제 경로들 — 다리 이름 → 선과 시간 (M42).
    *
@@ -356,12 +373,6 @@ export default function GoogleMapView({
     const markerLib = markerLibRef.current;
     if (status !== 'ready' || !maps || !map || !markerLib) return;
 
-    for (const { marker, element } of markersRef.current) {
-      marker.map = null;
-      element.remove();
-    }
-    markersRef.current = [];
-
     for (const { card, column } of pins) {
       const point = card.location;
       if (!point) continue;
@@ -380,19 +391,16 @@ export default function GoogleMapView({
         map,
         position: { lat: point.lat, lng: point.lng },
         content: element,
-        title: card.title,
+        title: pinTitle(card.title),
       });
-      markersRef.current.push({ marker, element });
+      const unbind = bindPin(`card:${card.id}`, element, card.title, () =>
+        cardHoverBody(card, currency),
+      );
+      markersRef.current.push({ marker, element, unbind });
     }
 
-    return () => {
-      for (const { marker, element } of markersRef.current) {
-        marker.map = null;
-        element.remove();
-      }
-      markersRef.current = [];
-    };
-  }, [status, pins, dimmed]);
+    return () => removePins(markersRef);
+  }, [status, pins, dimmed, currency]);
 
   /* --- 우리 맛집 핀 (M49) -------------------------------------------- */
 
@@ -403,20 +411,12 @@ export default function GoogleMapView({
    * 붙는다 — 화면에서는 깜빡임이고, 지도에서는 그 순간 열려 있던 카드 팝업의
    * 핀이 사라지는 사고다. 두 층이 서로를 모르는 것이 이 레이어의 계약이다.
    */
-  const userMarkersRef = useRef<{ marker: GoogleMarker; element: HTMLElement }[]>([]);
+  const userMarkersRef = useRef<PinRecord[]>([]);
 
   useEffect(() => {
     const map = mapRef.current;
     const markerLib = markerLibRef.current;
 
-    const clear = () => {
-      for (const { marker, element } of userMarkersRef.current) {
-        marker.map = null;
-        element.remove();
-      }
-      userMarkersRef.current = [];
-    };
-    clear();
     if (status !== 'ready' || !map || !markerLib) return;
 
     for (const spot of userSpots) {
@@ -430,13 +430,16 @@ export default function GoogleMapView({
         map,
         position: { lat: spot.lat, lng: spot.lng },
         content: element,
-        title: spot.title,
+        title: pinTitle(spot.title),
         zIndex: 50,
       });
-      userMarkersRef.current.push({ marker, element });
+      const unbind = bindPin(`user:${spot.cardId}`, element, spot.title, () => (
+        <UserSpotFacts spot={spot} prefix="pin-hover" />
+      ));
+      userMarkersRef.current.push({ marker, element, unbind });
     }
 
-    return clear;
+    return () => removePins(userMarkersRef);
   }, [status, userSpots, onSelectUserSpot]);
 
   /* --- 실제 경로 물어보기 (M42) --------------------------------------- */
@@ -800,8 +803,6 @@ export default function GoogleMapView({
           map={mapRef.current}
           markerLib={markerLibRef.current}
           fallbackCenter={fallback}
-          onOpenSpot={closeCardPopup}
-          closeToken={cardPopupToken}
         />
       ) : null}
 
@@ -814,28 +815,25 @@ export default function GoogleMapView({
         </p>
       ) : null}
 
-      {/* 핀을 누르면 아래에서 올라오는 카드 한 장. 구글의 InfoWindow를 쓰지 않는
-          이유는 그 안이 이 앱의 활자·버튼을 입을 수 없기 때문이다 — 같은 카드가
+      {/* 핀을 누르면 뜨는 카드 한 장 — 폰에서는 아래에, PC에서는 핀 옆에. 구글의
+          InfoWindow를 쓰지 않는 이유는 그 안이 이 앱의 활자·버튼을 입을 수 없기 때문이다 — 같은 카드가
           두 지도에서 다른 옷을 입으면 그건 다른 앱이다. */}
       {openCard ? (
-        <div
+        <MapPopup
+          pin={`card:${openCard.id}`}
           data-testid="gmap-popup"
           data-card-id={openCard.id}
           // z가 1150인 이유 (M49): 지도 아래쪽에는 이제 ⭐ 층의 패널(z-1050)도
-          // 설 수 있고, 팝업은 언제나 패널을 이겨야 한다. 이 상자는 화면 **아래**
-          // 두 칸에만 서므로, 위쪽의 둥근 버튼들(z-1100)을 가리는 일은 없다.
-          className="absolute inset-x-2 bottom-2 z-[1150] space-y-3 rounded-lg bg-surface/97 p-4 shadow-float"
+          // 설 수 있고, 팝업은 언제나 패널을 이겨야 한다. PC에서 핀 옆에 설 때는
+          // 둥근 버튼들(z-1100)과 겹칠 수 있고, 그때도 방금 연 카드가 위다.
+          className="z-[1150]"
         >
           <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-title text-ink">{openCard.title}</p>
-              <p
-                title={openCard.location?.address ?? ''}
-                className="mt-1 line-clamp-2 text-label font-normal text-ink-muted"
-              >
-                {openCard.location?.address ?? ''}
-              </p>
-            </div>
+            <CardHead
+              card={openCard}
+              titleClass={beside ? 'break-words' : 'truncate'}
+              withNote={beside}
+            />
             <button
               type="button"
               data-testid="gmap-popup-close"
@@ -847,40 +845,7 @@ export default function GoogleMapView({
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-1">
-            {typeof openCard.defaultDurationMin === 'number' && openCard.defaultDurationMin > 0 ? (
-              <span data-testid="gmap-popup-chip-duration" className={CHIP_NEUTRAL}>
-                <Icon name="clock" size={16} />
-                {formatDuration(openCard.defaultDurationMin)}
-              </span>
-            ) : null}
-            {typeof openCard.budget === 'number' && Number.isFinite(openCard.budget) ? (
-              <span data-testid="gmap-popup-chip-budget" className={CHIP_NEUTRAL}>
-                <Icon name="wallet" size={16} />
-                {formatBudget(openCard.budget, currency)}
-              </span>
-            ) : null}
-            {cardSpent(openCard) > 0 ? (
-              <span
-                data-testid="gmap-popup-chip-spent"
-                data-spent={cardSpent(openCard)}
-                className={CHIP_MONEY}
-              >
-                <Icon name="receipt" size={16} />
-                {formatBudget(cardSpent(openCard), currency)}
-              </span>
-            ) : null}
-            {cardCommentCount(openCard) > 0 ? (
-              <span
-                data-testid="gmap-popup-chip-comments"
-                data-count={cardCommentCount(openCard)}
-                className={CHIP_NEUTRAL}
-              >
-                <Icon name="comment" size={16} />
-                {cardCommentCount(openCard)}
-              </span>
-            ) : null}
-          </div>
+          <CardChips card={openCard} currency={currency} prefix="gmap-popup" />
 
           <div className="flex flex-col gap-1">
             <button
@@ -893,18 +858,13 @@ export default function GoogleMapView({
             </button>
             {/* 실제로 그 길을 걷는 일은 구글 지도 앱이 한다 (M42). 값이 들지
                 않는 링크 하나로 거기까지 넘긴다. */}
-            {openCardDirections ? (
-              <a
-                data-testid="gmap-popup-directions"
-                href={openCardDirections}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`${SECONDARY_BUTTON_CLASS} w-full`}
-              >
-                <Icon name="route" size={16} />
-                {DIRECTIONS_LABEL}
-              </a>
-            ) : null}
+            <PlaceLinks
+              name={openCard.title}
+              address={openCard.location?.address}
+              area={fallback?.address}
+              directions={openCardDirections}
+              prefix="gmap-popup"
+            />
             {openPin?.atAirport ? null : (
               <button
                 type="button"
@@ -919,7 +879,7 @@ export default function GoogleMapView({
               </button>
             )}
           </div>
-        </div>
+        </MapPopup>
       ) : null}
     </div>
   );

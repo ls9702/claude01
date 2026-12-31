@@ -13,6 +13,8 @@
  * 순수 함수 하나뿐이라 호출부는 어디서든 같은 답을 얻는다.
  */
 
+import { LATLNG_ADDRESS } from './locationAudit';
+
 /** 링크가 가리키는 점 하나. */
 export interface DirectionsPoint {
   lat: number;
@@ -101,6 +103,35 @@ export function placePageUrl(
   const parts = ['api=1', `query=${encodeURIComponent(query)}`];
   if (placeId) parts.push(`query_place_id=${encodeURIComponent(placeId)}`);
   return `${PLACE_SEARCH_BASE}?${parts.join('&')}`;
+}
+
+/* ------------------------------------------------------------------ *
+ * 구글에서 검색 (M69)
+ * ------------------------------------------------------------------ */
+
+/** 구글 웹 검색 주소. */
+export const WEB_SEARCH_BASE = 'https://www.google.com/search';
+
+/** 버튼에 적히는 말. */
+export const WEB_SEARCH_LABEL = '구글에서 검색';
+
+/**
+ * 카드의 장소를 구글에서 찾아보는 링크.
+ *
+ * 지도 앱의 장소 페이지({@link placePageUrl})와 다른 문이다. 카드는 사람이 지은 이름을
+ * 달고 있어서(「다케가와라 온천 모래찜질」), 지도보다 웹 검색이 더 잘 알아듣고 공식
+ * 홈페이지와 후기까지 한 화면에 준다.
+ *
+ * 같은 이름의 가게가 다른 도시에도 있으므로 주소를 함께 싣는다. 손으로 찍은 핀의 주소는
+ * 좌표라 검색에 해가 되고, 그때는 여행지(`area`)를 대신 싣는다.
+ */
+export function webSearchUrl(name: string, address?: string, area?: string): string | null {
+  const title = name.trim();
+  const place = address?.trim() ?? '';
+  const where = place && !LATLNG_ADDRESS.test(place) ? place : (area?.trim() ?? '');
+  // 주소가 이미 이름으로 시작하기도 한다(「이치란 도톤보리점, 오사카」).
+  const query = where.includes(title) ? where : `${title} ${where}`.trim();
+  return query ? `${WEB_SEARCH_BASE}?q=${encodeURIComponent(query)}` : null;
 }
 
 /** 「그 날의 정거장들」 한 줄 — `timeline/route`의 `RouteStop`이 그대로 들어맞는다. */

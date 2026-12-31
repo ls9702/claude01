@@ -1,9 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { latLngBounds } from 'leaflet';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import {
+  latLngBounds,
+  type LeafletEventHandlerFnMap,
+  type Marker as LeafletMarker,
+} from 'leaflet';
 import { Circle, MapContainer, Marker, Popup, ZoomControl, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useIsDesktop, useMediaQuery } from '../../hooks/useMediaQuery';
-import { DIRECTIONS_LABEL, directionsUrl, previousStopMap } from '../../map/directions';
+import { directionsUrl, previousStopMap } from '../../map/directions';
 import {
   emptyFilterHint,
   locatedCards,
@@ -21,9 +33,6 @@ import { useUndoStore } from '../../stores/undoStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { BoardColumn, Card, Day, GeoPoint, Id, Sheet as SheetModel } from '../../types/models';
 import { dayRouteWindowed } from '../../timeline/route';
-import { formatBudget } from '../../utils/money';
-import { cardCommentCount, cardSpent } from '../../utils/spend';
-import { formatDuration } from '../../utils/time';
 import { dayTitle, daySubtitle } from '../../timeline/dayLabel';
 import Icon, { EmojiIcon } from '../common/Icon';
 import PatchNotesButton from '../common/PatchNotesButton';
@@ -31,8 +40,6 @@ import SyncStatusChip from '../common/SyncStatusChip';
 import {
   BTN_SIZE_SM,
   CHIP_BUTTON,
-  CHIP_MONEY,
-  CHIP_NEUTRAL,
   DANGER_TEXT_BUTTON_CLASS,
   PAGE_ACTIONS_CLASS,
   PAGE_HEADER_CLASS,
@@ -44,11 +51,25 @@ import {
 } from '../common/formStyles';
 import GoogleMapView, { type GooglePin } from './GoogleMapView';
 import MapReady from './MapReady';
+import { claimMapPopup, registerMapPopup } from './mapLayerSlots';
+import {
+  CardChips,
+  CardHead,
+  cardHoverBody,
+  hidePin,
+  PinHover,
+  PinOpen,
+  PlaceLinks,
+  registerPin,
+  showPin,
+  useBeside,
+} from './pinCards';
 import RouteLayer, { type RouteDrawing } from './RouteLayer';
 import {
   UserGourmetPanel,
   UserGourmetPopup,
   UserGourmetToggle,
+  UserSpotFacts,
   useUserGourmetLayer,
 } from './UserGourmetLayer';
 import {
@@ -71,6 +92,26 @@ import {
 function framePoints(pins: readonly GooglePin[]): GeoPoint[] {
   const town = pins.filter((pin) => !pin.atAirport);
   return (town.length > 0 ? town : pins).map((pin) => pin.card.location!);
+}
+
+/** OSM 지도의 핀에 다는 마우스 카드 — 구글 갈래의 `bindPin`이 하는 일이다 (M69). */
+const hoverHandlers = (key: string, body: () => ReactNode): LeafletEventHandlerFnMap => ({
+  mouseover: (event) => {
+    if (event.originalEvent.buttons === 0) {
+      showPin(key, (event.target as LeafletMarker).getElement(), body());
+    }
+  },
+  mouseout: hidePin,
+});
+
+/** 카드 핀의 말풍선이 열리면 내 맛집의 카드를 닫고, 그 반대도 한다. 말풍선 안에 둔다. */
+function OneCardAtATime() {
+  const map = useMap();
+  useEffect(() => {
+    claimMapPopup('card');
+    return registerMapPopup('card', () => map.closePopup());
+  }, [map]);
+  return null;
 }
 
 /** Shown when no trip is active — mirrors the board's and the timeline's picker. */
@@ -404,6 +445,7 @@ export default function MapView() {
   const setTab = useUiStore((s) => s.setTab);
   const focusCard = useUiStore((s) => s.focusCard);
   const isDesktop = useIsDesktop();
+  const beside = useBeside();
   const online = useOnline();
   /**
    * 폰인가 (M45) — 지도 최대화는 **폰에만** 있다.
@@ -523,7 +565,7 @@ export default function MapView() {
   const destination = useMemo(() => {
     const point = trip?.destination;
     if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return undefined;
-    return { lat: point.lat, lng: point.lng };
+    return point;
   }, [trip?.destination]);
 
   /**
@@ -1311,6 +1353,9 @@ export default function MapView() {
                 'map-marker',
                 card.title,
               )}
+              eventHandlers={hoverHandlers(`card:${card.id}`, () =>
+                cardHoverBody(card, trip.currency),
+              )}
             >
               <Popup>
                 <div
@@ -1318,52 +1363,10 @@ export default function MapView() {
                   data-card-id={card.id}
                   className="min-w-52 max-w-[17rem] space-y-3"
                 >
-                  <div>
-                    <p className="pr-6 text-title text-ink">{card.title}</p>
-                    {/* Full address in the tooltip, two lines on screen. */}
-                    <p
-                      title={card.location?.address ?? ''}
-                      className="mt-1 line-clamp-2 text-label font-normal text-ink-muted"
-                    >
-                      {card.location?.address ?? ''}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1">
-                    {typeof card.defaultDurationMin === 'number' &&
-                    card.defaultDurationMin > 0 ? (
-                      <span data-testid="map-popup-chip-duration" className={CHIP_NEUTRAL}>
-                        <Icon name="clock" size={16} />
-                        {formatDuration(card.defaultDurationMin)}
-                      </span>
-                    ) : null}
-                    {typeof card.budget === 'number' && Number.isFinite(card.budget) ? (
-                      <span data-testid="map-popup-chip-budget" className={CHIP_NEUTRAL}>
-                        <Icon name="wallet" size={16} />
-                        {formatBudget(card.budget, trip.currency)}
-                      </span>
-                    ) : null}
-                    {cardSpent(card) > 0 ? (
-                      <span
-                        data-testid="map-popup-chip-spent"
-                        data-spent={cardSpent(card)}
-                        className={CHIP_MONEY}
-                      >
-                        <Icon name="receipt" size={16} />
-                        {formatBudget(cardSpent(card), trip.currency)}
-                      </span>
-                    ) : null}
-                    {cardCommentCount(card) > 0 ? (
-                      <span
-                        data-testid="map-popup-chip-comments"
-                        data-count={cardCommentCount(card)}
-                        className={CHIP_NEUTRAL}
-                      >
-                        <Icon name="comment" size={16} />
-                        {cardCommentCount(card)}
-                      </span>
-                    ) : null}
-                  </div>
+                  <PinOpen pin={`card:${card.id}`} />
+                  <OneCardAtATime />
+                  <CardHead card={card} titleClass="pr-6" withNote={beside} />
+                  <CardChips card={card} currency={trip.currency} prefix="map-popup" />
 
                   <div className="flex flex-col gap-1">
                     <button
@@ -1376,21 +1379,13 @@ export default function MapView() {
                     </button>
                     {/* 실제로 그 길을 걷는 일은 구글 지도 앱이 한다 (M42).
                         한 날을 보고 있으면 그 날의 앞 장소가 출발지로 실린다. */}
-                    {(() => {
-                      const href = directionsUrl(card.location, previousStops.get(card.id));
-                      return href ? (
-                        <a
-                          data-testid="map-popup-directions"
-                          href={href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={`${SECONDARY_BUTTON_CLASS} w-full`}
-                        >
-                          <Icon name="route" size={16} />
-                          {DIRECTIONS_LABEL}
-                        </a>
-                      ) : null;
-                    })()}
+                    <PlaceLinks
+                      name={card.title}
+                      address={card.location?.address}
+                      area={destination?.address}
+                      directions={directionsUrl(card.location, previousStops.get(card.id))}
+                      prefix="map-popup"
+                    />
                     {/* The same destructive action wears the same clothes here
                         as in every sheet footer (M9 §4.7-4). */}
                     {atAirport ? null : (
@@ -1423,7 +1418,15 @@ export default function MapView() {
                   icon={userGourmetIcon(spot.emoji, spot.cardId, spot.genre ?? 'none', spot.title)}
                   // 카드 핀(0)보다 위, 「내 위치」(900)보다 아래.
                   zIndexOffset={500}
-                  eventHandlers={{ click: () => userGourmet.open(spot.cardId) }}
+                  ref={(marker) =>
+                    registerPin(`user:${spot.cardId}`, () => marker?.getElement())
+                  }
+                  eventHandlers={{
+                    ...hoverHandlers(`user:${spot.cardId}`, () => (
+                      <UserSpotFacts spot={spot} prefix="pin-hover" />
+                    )),
+                    click: () => userGourmet.open(spot.cardId),
+                  }}
                 />
               ))
             : null}
@@ -1511,8 +1514,10 @@ export default function MapView() {
             반대편 끝에 두면 두 층을 동시에 켜도 패널이 겹치지 않는다. */}
         <UserGourmetToggle state={userGourmet} top={googleMode ? '8.75rem' : '5.5rem'} />
         <UserGourmetPanel state={userGourmet} />
+        <PinHover />
         <UserGourmetPopup
           state={userGourmet}
+          area={destination?.address}
           onEdit={(cardId) => {
             const card = workspace.cards[cardId];
             if (card) editOnBoard(card);

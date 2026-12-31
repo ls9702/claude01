@@ -82,6 +82,7 @@ import {
   registerMapPanel,
   registerMapPopup,
 } from './mapLayerSlots';
+import { bindPin, MapPopup, pinTitle } from './pinCards';
 
 /**
  * 「주변 맛집」 레이어 — 구글 지도 위에만 서는 참고 층 (M43).
@@ -122,10 +123,28 @@ interface GourmetLayerProps {
   markerLib: GoogleMarkerLibrary;
   /** 화면 한가운데를 읽을 수 없을 때 대신 볼 자리 — 여행의 목적지. */
   fallbackCenter?: { lat: number; lng: number };
-  /** 맛집 팝업이 열렸다 — 카드 팝업은 물러난다. */
-  onOpenSpot: () => void;
-  /** 이 값이 바뀌면 맛집 팝업을 닫는다 — 카드 팝업이 열렸다는 신호. */
-  closeToken: number;
+}
+
+/** 맛집 하나의 내용 — 핀에 올렸을 때도, 눌렀을 때도. */
+function SpotFacts({ spot, prefix }: { spot: GourmetSpot; prefix: string }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-title text-ink">{spot.name}</p>
+      <p className="mt-1 text-label font-normal text-ink-muted">{genreAreaLine(spot)}</p>
+      <p data-testid={`${prefix}-rating`} className="mt-1 text-label font-normal text-ink">
+        {ratingLine(spot)}
+      </p>
+      <p
+        data-testid={`${prefix}-reservable`}
+        className="mt-0.5 text-label font-normal text-ink-muted"
+      >
+        {reservableLine(spot)}
+      </p>
+      {spot.note ? (
+        <p className="mt-1 line-clamp-2 text-label font-normal text-ink-muted">{spot.note}</p>
+      ) : null}
+    </div>
+  );
 }
 
 /** 갈래 이름을 못 읽은 구글 결과가 핀에 적는 값. */
@@ -136,8 +155,6 @@ export default function GourmetLayer({
   map,
   markerLib,
   fallbackCenter,
-  onOpenSpot,
-  closeToken,
 }: GourmetLayerProps) {
   const workspace = useWorkspaceStore((s) => s.workspace);
   const addCard = useWorkspaceStore((s) => s.addCard);
@@ -189,7 +206,9 @@ export default function GourmetLayer({
     setOpenKey(key);
   }, []);
 
-  const markersRef = useRef<{ marker: GoogleMarker; element: HTMLElement }[]>([]);
+  const markersRef = useRef<{ marker: GoogleMarker; element: HTMLElement; unbind: () => void }[]>(
+    [],
+  );
   /**
    * 지금 살아 있는 활성화의 번호.
    *
@@ -374,11 +393,6 @@ export default function GourmetLayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  /** 카드 팝업이 열렸다 — 두 장이 같은 자리에 겹치지 않는다. */
-  useEffect(() => {
-    setOpenKey(null);
-  }, [closeToken]);
-
   /* --- 화면에 세울 목록 ---------------------------------------------- */
 
   const allSpots = useMemo(() => [...curated, ...live], [curated, live]);
@@ -388,7 +402,8 @@ export default function GourmetLayer({
 
   useEffect(() => {
     const clear = () => {
-      for (const { marker, element } of markersRef.current) {
+      for (const { marker, element, unbind } of markersRef.current) {
+        unbind();
         marker.map = null;
         element.remove();
       }
@@ -404,21 +419,21 @@ export default function GourmetLayer({
         source: spot.source,
         genre: spot.genre ?? OTHER_GENRE,
       });
-      element.addEventListener('click', () => {
-        onOpenSpot();
-        openSpotKey(spot.key);
-      });
+      element.addEventListener('click', () => openSpotKey(spot.key));
       const marker = new markerLib.AdvancedMarkerElement({
         map,
         position: { lat: spot.lat, lng: spot.lng },
         content: element,
-        title: spot.name,
+        title: pinTitle(spot.name),
       });
-      markersRef.current.push({ marker, element });
+      const unbind = bindPin(`spot:${spot.key}`, element, spot.name, () => (
+        <SpotFacts spot={spot} prefix="pin-hover" />
+      ));
+      markersRef.current.push({ marker, element, unbind });
     }
 
     return clear;
-  }, [active, spots, map, markerLib, onOpenSpot, openSpotKey]);
+  }, [active, spots, map, markerLib, openSpotKey]);
 
   /** 사라진 곳의 팝업이 남아 있으면 안 된다. */
   useEffect(() => {
@@ -673,10 +688,11 @@ export default function GourmetLayer({
         </div>
       ) : null}
 
-      {/* 핀 하나를 눌렀을 때 아래에서 올라오는 한 장 — 카드 팝업(`gmap-popup`)과
+      {/* 핀 하나를 눌렀을 때 뜨는 한 장 — 카드 팝업(`gmap-popup`)과
           같은 자리, 같은 옷. 다른 것은 담긴 사실뿐이다. */}
       {active && openSpot ? (
-        <div
+        <MapPopup
+          pin={`spot:${openSpot.key}`}
           data-testid="gourmet-popup"
           data-spot-key={openSpot.key}
           data-source={openSpot.source}
@@ -688,32 +704,9 @@ export default function GourmetLayer({
           // **방금 연 쪽**이 한 칸 위에 선다 (`mapPopupZ`): 닫기가 한 프레임
           // 늦어도 사람이 누른 것이 밑에 깔리지는 않는다 (헌터B #2).
           style={{ zIndex: mapPopupZ('gourmet') }}
-          className="absolute inset-x-2 bottom-2 space-y-3 rounded-lg bg-surface/97 p-4 shadow-float"
         >
           <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-title text-ink">{openSpot.name}</p>
-              <p className="mt-1 text-label font-normal text-ink-muted">
-                {genreAreaLine(openSpot)}
-              </p>
-              <p
-                data-testid="gourmet-popup-rating"
-                className="mt-1 text-label font-normal text-ink"
-              >
-                {ratingLine(openSpot)}
-              </p>
-              <p
-                data-testid="gourmet-popup-reservable"
-                className="mt-0.5 text-label font-normal text-ink-muted"
-              >
-                {reservableLine(openSpot)}
-              </p>
-              {openSpot.note ? (
-                <p className="mt-1 line-clamp-2 text-label font-normal text-ink-muted">
-                  {openSpot.note}
-                </p>
-              ) : null}
-            </div>
+            <SpotFacts spot={openSpot} prefix="gourmet-popup" />
             <button
               type="button"
               data-testid="gourmet-popup-close"
@@ -771,7 +764,7 @@ export default function GourmetLayer({
               ) : null;
             })()}
           </div>
-        </div>
+        </MapPopup>
       ) : null}
     </>
   );

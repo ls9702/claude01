@@ -19,8 +19,8 @@
  * 하나」는 어느 한 컴포넌트의 상태로는 표현할 수 없다.
  */
 
-/** 자리를 다투는 층. */
-export type MapLayerId = 'gourmet' | 'usergourmet';
+/** 자리를 다투는 층. `card`는 카드 핀이고, 패널 없이 팝업만 다툰다 (M69). */
+export type MapLayerId = 'card' | 'gourmet' | 'usergourmet';
 
 /** 팝업이 없을 때 패널이 서는 높이 — Leaflet 컨트롤(1000)보다 위. */
 export const MAP_PANEL_Z = 1050;

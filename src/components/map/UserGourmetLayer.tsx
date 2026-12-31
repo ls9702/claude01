@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DIRECTIONS_LABEL, directionsUrl } from '../../map/directions';
+import { directionsUrl } from '../../map/directions';
 import {
   NO_GENRE_EMOJI,
   NO_GENRE_LABEL,
@@ -32,12 +32,12 @@ import {
   registerMapPanel,
   registerMapPopup,
 } from './mapLayerSlots';
+import { MapPopup, PlaceLinks } from './pinCards';
 import Icon, { Emoji } from '../common/Icon';
 import {
   CHIP_BUTTON,
   CHIP_SELECTED,
   PRIMARY_BUTTON_CLASS,
-  SECONDARY_BUTTON_CLASS,
 } from '../common/formStyles';
 
 /**
@@ -382,26 +382,48 @@ export function UserGourmetPanel({ state }: { state: UserGourmetState }) {
 
 interface PopupProps {
   state: UserGourmetState;
+  /** 여행지 이름 — 주소 없는 핀의 검색어에 붙는다. */
+  area?: string;
   /** 「보드에서 편집」 — 카드 핀 팝업이 쓰는 그 길 그대로. */
   onEdit: (cardId: Id) => void;
 }
 
+/** 맛집 하나의 내용 — 핀에 올렸을 때도, 눌렀을 때도. */
+export function UserSpotFacts({ spot, prefix }: { spot: UserGourmetSpot; prefix: string }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-title text-ink">
+        <Emoji emoji={spot.emoji} /> {spot.title}
+      </p>
+      <p
+        data-testid={`${prefix}-genre`}
+        className="mt-1 text-label font-normal text-ink-muted"
+      >
+        {userGenreLabel(spot.genre)}
+        {spot.address ? ` · ${spot.address}` : ''}
+      </p>
+      {spot.memo ? (
+        <p className="mt-1 line-clamp-2 text-label font-normal text-ink-muted">{spot.memo}</p>
+      ) : null}
+    </div>
+  );
+}
+
 /**
- * 한 곳을 눌렀을 때 아래에서 올라오는 한 장.
+ * 한 곳을 눌렀을 때 뜨는 한 장 — 폰에서는 아래에, PC에서는 핀 옆에.
  *
  * **두 엔진이 같은 팝업을 쓴다.** Leaflet의 네이티브 `Popup`을 쓰지 않는 이유가
  * 여기 있다: 그쪽을 쓰면 OSM에서는 핀 위에 말풍선이, 구글에서는 아래에서 카드가
  * 올라와 같은 곳이 두 얼굴을 갖게 된다. 구글 쪽 카드 팝업이 이미 이 모양이므로
  * (`gmap-popup`), 새 층은 그 모양을 따른다.
  */
-export function UserGourmetPopup({ state, onEdit }: PopupProps) {
+export function UserGourmetPopup({ state, area, onEdit }: PopupProps) {
   const spot = state.openSpot;
   if (!state.active || !spot) return null;
 
-  const href = directionsUrl({ lat: spot.lat, lng: spot.lng });
-
   return (
-    <div
+    <MapPopup
+      pin={`user:${spot.cardId}`}
       data-testid="usergourmet-popup"
       data-card-id={spot.cardId}
       data-genre={spot.genre ?? 'none'}
@@ -409,26 +431,9 @@ export function UserGourmetPopup({ state, onEdit }: PopupProps) {
       // 1200은 「내가 늘 위」라는 선언이라, 🍜 팝업을 눌러 연 사람에게도 이
       // 말풍선이 위에 얹혔다 (헌터B #2). 이제 방금 연 쪽이 위에 선다.
       style={{ zIndex: mapPopupZ('usergourmet') }}
-      className="absolute inset-x-2 bottom-2 space-y-3 rounded-lg bg-surface/97 p-4 shadow-float"
     >
       <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-title text-ink">
-            <Emoji emoji={spot.emoji} /> {spot.title}
-          </p>
-          <p
-            data-testid="usergourmet-popup-genre"
-            className="mt-1 text-label font-normal text-ink-muted"
-          >
-            {userGenreLabel(spot.genre)}
-            {spot.address ? ` · ${spot.address}` : ''}
-          </p>
-          {spot.memo ? (
-            <p className="mt-1 line-clamp-2 text-label font-normal text-ink-muted">
-              {spot.memo}
-            </p>
-          ) : null}
-        </div>
+        <UserSpotFacts spot={spot} prefix="usergourmet-popup" />
         <button
           type="button"
           data-testid="usergourmet-popup-close"
@@ -449,19 +454,14 @@ export function UserGourmetPopup({ state, onEdit }: PopupProps) {
         >
           보드에서 편집
         </button>
-        {href ? (
-          <a
-            data-testid="usergourmet-popup-directions"
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${SECONDARY_BUTTON_CLASS} w-full`}
-          >
-            <Icon name="route" size={16} />
-            {DIRECTIONS_LABEL}
-          </a>
-        ) : null}
+        <PlaceLinks
+          name={spot.title}
+          address={spot.address}
+          area={area}
+          directions={directionsUrl({ lat: spot.lat, lng: spot.lng })}
+          prefix="usergourmet-popup"
+        />
       </div>
-    </div>
+    </MapPopup>
   );
 }

@@ -6,6 +6,8 @@ import {
   PLACE_SEARCH_BASE,
   directionsUrl,
   placePageUrl,
+  WEB_SEARCH_BASE,
+  webSearchUrl,
   previousStopMap,
 } from './directions';
 
@@ -88,6 +90,27 @@ describe('previousStopMap', () => {
 /* ------------------------------------------------------------------ *
  * 장소 페이지 링크 (M43)
  * ------------------------------------------------------------------ */
+
+describe('webSearchUrl', () => {
+  const q = (words: string) => `${WEB_SEARCH_BASE}?q=${encodeURIComponent(words)}`;
+
+  it('이름에 주소를 붙여 찾는다 — 다른 도시의 같은 이름이 걸리지 않게', () => {
+    expect(webSearchUrl('이치란', '오사카시 주오구 도톤보리 1')).toBe(
+      q('이치란 오사카시 주오구 도톤보리 1'),
+    );
+  });
+
+  it('주소에 이름이 이미 들어 있으면 두 번 적지 않는다', () => {
+    expect(webSearchUrl('이치란', '이치란 도톤보리점, 오사카')).toBe(q('이치란 도톤보리점, 오사카'));
+  });
+
+  it('손으로 찍은 핀의 좌표 대신 여행지를, 그것도 없으면 이름만 싣는다', () => {
+    expect(webSearchUrl('이치란', '34.6687, 135.5013', '일본 오사카')).toBe(q('이치란 일본 오사카'));
+    expect(webSearchUrl('이치란', '34.6687, 135.5013')).toBe(q('이치란'));
+    expect(webSearchUrl(' R&B 카페 ')).toBe(q('R&B 카페'));
+    expect(webSearchUrl('  ')).toBeNull();
+  });
+});
 
 describe('placePageUrl', () => {
   it('place id가 있으면 그 가게의 페이지를 바로 연다', () => {
