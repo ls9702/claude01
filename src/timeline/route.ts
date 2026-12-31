@@ -31,7 +31,8 @@ export const TRANSPORT_COLUMN_NAME = '이동수단';
  * 찻길로 가는 이동수단의 이름. 구글은 일본의 버스 노선을 주지 않지만 찻길은 준다 —
  * 철길은 어디로도 대신할 수 없으니 이 이름이 있는 것만이다.
  */
-const ROAD_RIDE = /버스|택시|셔틀|리무진|렌터카|렌트카|자동차|\b(?:bus|taxi)\b/i;
+const ROAD_BUS = /버스|셔틀|리무진|\bbus\b/i;
+const ROAD_CAR = /택시|렌터카|렌트카|자동차|\btaxi\b/i;
 
 /** One place the day passes through. */
 export interface RouteStop {
@@ -43,7 +44,7 @@ export interface RouteStop {
   /** Start of the entry that put this stop here, minutes from midnight. */
   startMin: number;
   /** 앞 정거장에서 여기까지 찻길로 온다 — 버스나 택시 카드가 그 사이에 있다 (M66). */
-  byRoad?: true;
+  byRoad?: 'bus' | 'car';
 }
 
 /** The hop between two consecutive stops. */
@@ -268,7 +269,10 @@ function routeOfEntries(
       }
       // 내리는 곳을 위치로 적은 버스 카드는 그 자신이 도착 정거장이다.
       const ride = workspace.cards[leg.transportCardId ?? stops[i + 1].cardId];
-      if (ride.columnId === transportId && ROAD_RIDE.test(ride.title)) stops[i + 1].byRoad = true;
+      if (ride.columnId === transportId) {
+        if (ROAD_BUS.test(ride.title)) stops[i + 1].byRoad = 'bus';
+        else if (ROAD_CAR.test(ride.title)) stops[i + 1].byRoad = 'car';
+      }
     }
     legs.push(leg);
   }

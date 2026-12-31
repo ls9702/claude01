@@ -7,7 +7,6 @@ import {
   formatRouteDuration,
   parseRouteAnswer,
   parseRouteDuration,
-  pathMidpoint,
   resetRouteCacheForTests,
   routeCacheKey,
   routeCacheSize,
@@ -221,39 +220,6 @@ describe('routeDayFingerprint', () => {
   });
 });
 
-describe('pathMidpoint', () => {
-  it('두 점이면 정확히 가운데', () => {
-    const mid = pathMidpoint([
-      { lat: 0, lng: 0 },
-      { lat: 0, lng: 2 },
-    ]);
-    expect(mid!.lng).toBeCloseTo(1, 6);
-    expect(mid!.lat).toBeCloseTo(0, 6);
-  });
-
-  it('점이 촘촘한 쪽이 아니라 **길이의** 절반을 집는다', () => {
-    // 앞쪽에 점 셋이 몰려 있고 뒤에 긴 구간 하나.
-    const mid = pathMidpoint([
-      { lat: 0, lng: 0 },
-      { lat: 0, lng: 0.01 },
-      { lat: 0, lng: 0.02 },
-      { lat: 0, lng: 4 },
-    ]);
-    expect(mid!.lng).toBeCloseTo(2, 2);
-  });
-
-  it('빈 목록은 null, 한 점은 그 점, 제자리 선은 첫 점', () => {
-    expect(pathMidpoint([])).toBeNull();
-    expect(pathMidpoint([{ lat: 1, lng: 2 }])).toEqual({ lat: 1, lng: 2 });
-    expect(
-      pathMidpoint([
-        { lat: 1, lng: 2 },
-        { lat: 1, lng: 2 },
-      ]),
-    ).toEqual({ lat: 1, lng: 2 });
-  });
-});
-
 describe('formatRouteDuration', () => {
   it('분과 시간으로 읽는다', () => {
     expect(formatRouteDuration(1380)).toBe('23분');
@@ -321,17 +287,22 @@ describe('routeLeg', () => {
     expect(calls.map((call) => call.mode)).toEqual(['TRANSIT']);
   });
 
-  it('버스나 택시로 가는 다리는 대중교통이 비면 찻길을 묻는다', async () => {
+  it('버스로 가는 다리는 대중교통이 비면 찻길을 묻는다', async () => {
     const airport = { lat: 33.479, lng: 131.737 };
     const beppu = { lat: 33.279, lng: 131.506 };
     const { calls } = installFake((request) =>
       request.mode === 'DRIVE' ? answerWith(OSAKA_POLYLINE, 2700, 38_000) : {},
     );
-    expect((await routeLeg('key-1', airport, beppu, true))!.mode).toBe('DRIVE');
+    expect((await routeLeg('key-1', airport, beppu, 'bus'))!.mode).toBe('DRIVE');
     expect(calls.map((call) => call.mode)).toEqual(['TRANSIT', 'DRIVE']);
     // 열차일 수도 있는 다리에는 찻길을 묻지 않는다.
     expect(await routeLeg('key-1', airport, beppu)).toBeNull();
-    expect(calls).toHaveLength(2);
+  });
+
+  it('택시로 가는 다리는 전철이 있어도 찻길을 묻는다', async () => {
+    const { calls } = installFake(() => answerWith(OSAKA_POLYLINE, 900, 9_000));
+    expect((await routeLeg('key-1', from, to, 'car'))!.mode).toBe('DRIVE');
+    expect(calls.map((call) => call.mode)).toEqual(['DRIVE']);
   });
 
   it('걸을 만한 거리(3km 이내)의 도보 폴백은 그대로 산다', async () => {

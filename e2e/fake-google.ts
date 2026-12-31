@@ -25,8 +25,11 @@ export interface FakeGoogleState {
     path: { lat: number; lng: number }[];
     strokeColor?: string;
     strokeOpacity?: number;
-    arrows: number;
-    repeat?: string;
+    strokeWeight?: number;
+    /** 선 위에 얹은 것들 — 점선의 눈금과 화살표 (M68). */
+    icons: { icon: Record<string, unknown>; offset?: string; repeat?: string }[];
+    /** 아직 지도에 있는가 — 다시 그리면 옛 선은 떼어진다. */
+    on: boolean;
   }[];
   fits: { points: { lat: number; lng: number }[] }[];
   searches: { textQuery: string; fields: string[]; bias?: { lat: number; lng: number } }[];
@@ -90,6 +93,16 @@ export function dragFakeMap(page: Page, to: { lat: number; lng: number }): Promi
     };
     scope.__tripBoardFakeMaps[scope.__tripBoardFakeMaps.length - 1].dragTo(point);
   }, to);
+}
+
+/** 마지막에 만들어진 가짜 지도를 이 배율로 확대·축소한다. */
+export function pinchFakeMap(page: Page, zoom: number): Promise<void> {
+  return page.evaluate((to) => {
+    const scope = window as unknown as {
+      __tripBoardFakeMaps: { pinchTo: (zoom: number) => void }[];
+    };
+    scope.__tripBoardFakeMaps[scope.__tripBoardFakeMaps.length - 1].pinchTo(to);
+  }, zoom);
 }
 
 /**
@@ -178,9 +191,11 @@ export function installFakeGoogle(): void {
     /** 지금 화면 한가운데 — 진짜 지도처럼 `fitBounds`·`setCenter`를 따라 움직인다. */
     center: { lat: number; lng: number };
     listeners: { name: string; handler: () => void }[] = [];
+    zoom: number;
     constructor(element: HTMLElement, options: Record<string, unknown> = {}) {
       this.element = element;
       this.options = options;
+      this.zoom = Number(options.zoom ?? 13);
       this.center = (options.center as { lat: number; lng: number } | undefined) ?? {
         lat: 0,
         lng: 0,
@@ -226,7 +241,18 @@ export function installFakeGoogle(): void {
       return { lat: () => center.lat, lng: () => center.lng };
     }
     setZoom(zoom: number) {
+      this.zoom = zoom;
       state.zooms.push(zoom);
+    }
+    getZoom() {
+      return this.zoom;
+    }
+    /** 손가락으로 확대했다 치고 — 진짜처럼 움직임이 멎으면 `idle`이 난다 (M68). */
+    pinchTo(zoom: number) {
+      this.zoom = zoom;
+      for (const entry of this.listeners.slice()) {
+        if (entry.name === 'idle') entry.handler();
+      }
     }
   }
 
@@ -261,22 +287,25 @@ export function installFakeGoogle(): void {
   }
 
   class FakePolyline {
-    options: Record<string, unknown>;
+    record: Record<string, unknown> = { path: [], icons: [], on: false };
     constructor(options: Record<string, unknown> = {}) {
-      this.options = options;
-      const icons = (options.icons as { repeat?: string }[] | undefined) ?? [];
-      state.polylines.push({
-        path: ((options.path as { lat: number; lng: number }[] | undefined) ?? []).map((point) => ({
-          lat: point.lat,
-          lng: point.lng,
-        })),
-        strokeColor: options.strokeColor as string | undefined,
-        strokeOpacity: options.strokeOpacity as number | undefined,
-        arrows: icons.length,
-        repeat: icons[0]?.repeat,
-      });
+      this.setOptions(options);
+      this.record.on = Boolean(options.map);
+      state.polylines.push(this.record);
     }
-    setMap() {}
+    setOptions(options: Record<string, unknown>) {
+      const { map: _map, path, ...rest } = options;
+      Object.assign(this.record, rest);
+      if (path) {
+        this.record.path = (path as { lat: number; lng: number }[]).map(({ lat, lng }) => ({
+          lat,
+          lng,
+        }));
+      }
+    }
+    setMap(map: unknown) {
+      this.record.on = Boolean(map);
+    }
   }
 
   /** 정확도 원 하나 (M42). 그리지 않고 받아 적기만 한다. */
@@ -371,7 +400,7 @@ export function installFakeGoogle(): void {
       Polyline: FakePolyline,
       Circle: FakeCircle,
       LatLngBounds: FakeBounds,
-      SymbolPath: { FORWARD_CLOSED_ARROW: 'arrow' },
+      SymbolPath: { CIRCLE: 'circle', FORWARD_CLOSED_ARROW: 'arrow' },
       importLibrary: (name: string) =>
         Promise.resolve(name === 'places' ? places : name === 'marker' ? marker : {}),
       marker,

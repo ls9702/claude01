@@ -89,7 +89,7 @@ describe('공항에서 시내까지의 길', () => {
     const { stops, legs } = dayRouteWindowed(beppu(), 'd1', ['d1', 'd2']);
     expect(stops.map((stop) => stop.cardId)).toEqual(['out', 'bus', 'hotel']);
     expect(legs).toHaveLength(2);
-    expect(stops.map((stop) => stop.byRoad)).toEqual([undefined, true, undefined]);
+    expect(stops.map((stop) => stop.byRoad)).toEqual([undefined, 'bus', undefined]);
   });
 
   it('위치를 적지 않은 버스 카드도 그 다리를 찻길로 만든다', () => {
@@ -97,7 +97,7 @@ describe('공항에서 시내까지의 길', () => {
     ws.cards.bus = { ...ws.cards.bus, location: undefined };
     const { stops, legs } = dayRouteWindowed(ws, 'd1', ['d1', 'd2']);
     expect(legs[0].transportCardId).toBe('bus');
-    expect(stops[1]).toMatchObject({ cardId: 'hotel', byRoad: true });
+    expect(stops[1]).toMatchObject({ cardId: 'hotel', byRoad: 'bus' });
   });
 
   it('열차에는 찻길을 묻지 않는다 — 「Busan」은 버스가 아니다', () => {

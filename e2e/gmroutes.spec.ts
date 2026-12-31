@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installFakeGoogle, type FakeGoogleState } from './fake-google';
+import { installFakeGoogle, pinchFakeMap, type FakeGoogleState } from './fake-google';
 
 /**
  * 실제 경로 + 소요시간, 그리고 「길찾기」 — M42.
@@ -39,6 +39,9 @@ const TRANSIT_ANSWER = {
 const WALK_ANSWER = {
   routes: [{ polyline: { encodedPolyline: ENCODED }, duration: '720s', distanceMeters: 900 }],
 };
+
+/** 화살촉 — 어느 선에나 하나는 선다. */
+const ARROW = 'M 0,-9 -8,7 0,3.5 8,7 Z';
 
 /** 길이 없다 — Routes는 오류가 아니라 빈 객체로 답한다. */
 const NO_ROUTE = {};
@@ -230,9 +233,9 @@ test('일자별로 한 날을 보면 그 날의 다리를 구글에 묻고 진�
   expect(drawn.path).toHaveLength(3);
   expect(drawn.path[0].lat).toBeCloseTo(CARD_POINT.lat, 4);
   expect(drawn.path[2].lat).toBeCloseTo(OTHER_POINT.lat, 4);
-  // 실선이다 — 점선(투명 선)이 아니다.
-  expect(drawn.strokeOpacity).toBe(0.85);
-  expect(drawn.arrows).toBe(1);
+  // 타는 길은 실선이다 — 점선(투명 선)이 아니다.
+  expect(drawn.strokeOpacity).toBe(1);
+  expect(drawn.icons.map(({ icon }) => icon.path)).toEqual([ARROW]);
 
   // 그리고 다리 가운데에 소요시간 한 칸.
   const chip = page.getByTestId('gmap-route-duration');
@@ -254,6 +257,38 @@ test('대중교통이 없으면 걷는 길로 한 번 더 묻는다', async ({ p
   const chip = page.getByTestId('gmap-route-duration');
   await expect(chip).toHaveText('12분');
   await expect(chip).toHaveAttribute('data-mode', 'WALK');
+  await expect(chip).toHaveAttribute('data-ride', 'walk');
+
+  // 걷는 길은 동그란 점선이다 (M68).
+  const drawn = (await readFake(page)).polylines.filter((line) => line.on);
+  expect(drawn).toHaveLength(1);
+  expect(drawn[0].strokeOpacity).toBe(0);
+  expect(drawn[0].icons.map(({ icon }) => icon.path)).toEqual(['circle', ARROW]);
+});
+
+test('구간마다 색이 바뀌고, 같은 길로 돌아오는 구간은 옆으로 비켜 선다', async ({ page }) => {
+  await openWithGoogle(page, { transit: NO_ROUTE, walk: WALK_ANSWER });
+  await twoStopGoogleDay(page);
+  // 갔던 길로 돌아온다 — 가짜 구글은 어느 쪽을 물어도 같은 길을 답한다.
+  await scheduleCard(page, '이치란', 6);
+  await openDayScopedMap(page);
+  await expect(page.getByTestId('google-map')).toHaveAttribute('data-real-legs', '2');
+
+  const lines = async () => (await readFake(page)).polylines.filter((line) => line.on);
+  const [out, back] = await lines();
+  const fill = (line: typeof out) => line.icons.map(({ icon }) => icon.fillColor);
+  expect(fill(out)).toEqual(['#1667d9', '#1667d9']);
+  expect(fill(back)).toEqual(['#e25b00', '#e25b00']);
+
+  // 비키는 폭은 화면의 픽셀이다. 한 단계 확대하면 땅 위의 폭은 반이 된다.
+  const gap = ([a, b]: (typeof out)[]) => Math.abs(a.path[0].lng - b.path[0].lng);
+  await pinchFakeMap(page, 14);
+  const wide = gap(await lines());
+  expect(wide).toBeGreaterThan(0);
+  await pinchFakeMap(page, 15);
+  expect(gap(await lines())).toBeCloseTo(wide / 2, 8);
+  // 다시 그린 것이 아니라 자리만 옮겼다.
+  expect(await lines()).toHaveLength(2);
 });
 
 test('길이 아예 없으면 직선 점선이 그대로 남고 아무 말도 하지 않는다', async ({ page }) => {
@@ -268,9 +303,10 @@ test('길이 아예 없으면 직선 점선이 그대로 남고 아무 말도 �
 
   // 그 다리는 점선(투명 선 + 반복 눈금) 두 점짜리로 남는다.
   const state = await readFake(page);
-  const dashed = state.polylines.filter((line) => line.strokeOpacity === 0);
-  expect(dashed.length).toBeGreaterThan(0);
-  expect(dashed[dashed.length - 1].path).toHaveLength(2);
+  const dashed = state.polylines.filter((line) => line.on && line.strokeOpacity === 0);
+  expect(dashed).toHaveLength(1);
+  expect(dashed[0].path).toHaveLength(2);
+  expect(dashed[0].strokeColor).toBe('#6b7280');
 
   // 오류 안내 같은 것은 없다 — 실패는 조용하다.
   await expect(page.getByTestId('map-google-fallback')).toHaveCount(0);

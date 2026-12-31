@@ -315,8 +315,7 @@ test('구글 시트를 일정 전체로 보면 구글 지도가 서고 핀·동�
   expect(state.polylines.length).toBeGreaterThanOrEqual(1);
   const line = state.polylines[state.polylines.length - 1];
   expect(line.path).toHaveLength(2);
-  expect(line.arrows).toBe(1);
-  expect(line.repeat).toBe('80px');
+  expect(line.icons.map(({ icon }) => icon.path)).toEqual(['M 0,-9 -8,7 0,3.5 8,7 Z']);
   expect(line.strokeColor).toBe('#1d4ed8');
   // 필터가 정해지면 그 결과로 화면을 맞춘다.
   expect(state.fits.length).toBeGreaterThan(0);

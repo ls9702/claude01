@@ -34,10 +34,12 @@ const UI = {
   // 이모지가 하던 일을 넘겨받는 넷
   airplane: 'airplane-tilt', note: 'note', star: 'star', noodles: 'bowl-steam',
   cursor: 'cursor',
+  // 지도의 시간 칩 (M68)
+  walk: 'person-simple-walk', bus: 'bus',
 };
 
 /** 채운 모양이 필요한 UI 아이콘 — 활성 탭과 지도 토글. */
-const UI_FILL = ['pin', 'luggage', 'board', 'calendar', 'map', 'chat', 'palette', 'chart', 'star', 'airplane', 'noodles'];
+const UI_FILL = ['pin', 'luggage', 'board', 'calendar', 'map', 'chat', 'palette', 'chart', 'star', 'airplane', 'noodles', 'walk', 'bus'];
 
 /** 카테고리 칸에 저장된 이모지 → 표지판 글리프. 키는 저장된 값 그대로다. */
 const CATEGORY = {

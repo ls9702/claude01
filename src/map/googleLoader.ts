@@ -50,6 +50,8 @@ export interface GoogleMap {
   fitBounds: (bounds: GoogleBounds, padding?: number | Record<string, number>) => void;
   setCenter: (point: { lat: number; lng: number }) => void;
   setZoom: (zoom: number) => void;
+  /** 지금 배율 — 동선을 픽셀로 비켜 놓을 때 읽는다 (M68). 지도가 서기 전에는 없다. */
+  getZoom?: () => number | undefined;
   /**
    * 지금 화면 한가운데 (M43) — 「이 지역에서 다시 검색」이 무엇을 「이 지역」으로
    * 삼는지의 유일한 근거. 선택적인 이유는 이것 없이도 지도는 그려지기 때문이다
@@ -63,6 +65,7 @@ export interface GoogleMap {
 /** 우리가 쓰는 만큼의 `google.maps.Polyline`. */
 export interface GooglePolyline {
   setMap: (map: GoogleMap | null) => void;
+  setOptions: (options: Record<string, unknown>) => void;
 }
 
 /**
@@ -79,6 +82,7 @@ export interface GoogleCircle {
 /** 우리가 쓰는 만큼의 `google.maps.marker.AdvancedMarkerElement`. */
 export interface GoogleMarker {
   map: GoogleMap | null;
+  position?: { lat: number; lng: number } | null;
 }
 
 /** `importLibrary('marker')`가 주는 것. */

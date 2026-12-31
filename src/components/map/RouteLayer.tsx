@@ -12,6 +12,7 @@ import {
   type RouteStop,
 } from '../../timeline/route';
 import { formatClock, formatDuration } from '../../utils/time';
+import { legHex } from '../../map/routeLines';
 import { colorHex } from '../../utils/colors';
 import { glyphHtml } from '../../design/art';
 import { EmojiIcon } from '../common/Icon';
@@ -180,15 +181,22 @@ export default function RouteLayer({ drawings, cards, columns }: RouteLayerProps
       {drawings.map((drawing) => {
         const { route, color, dayId, dayTitle, dayIndex } = drawing;
         if (route.stops.length === 0) return null;
+        // 한 날만 볼 때는 구글 지도처럼 구간마다 색이 바뀐다 (M68).
+        const legColor = (index: number): string =>
+          dayIndex === undefined ? legHex(index) : color;
 
         return (
           <Fragment key={dayId}>
-            {route.stops.length > 1 ? (
+            {route.legs.map((leg, index) => (
               <Polyline
-                positions={route.stops.map((stop) => [stop.lat, stop.lng] as [number, number])}
-                pathOptions={{ color, weight: 5, opacity: 0.85, lineJoin: 'round' }}
+                key={`${dayId}:line:${leg.from.order}`}
+                positions={[
+                  [leg.from.lat, leg.from.lng],
+                  [leg.to.lat, leg.to.lng],
+                ]}
+                pathOptions={{ color: legColor(index), weight: 5, opacity: 0.85 }}
               />
-            ) : null}
+            ))}
 
             {route.stops.map((stop) => (
               <Marker
@@ -203,7 +211,7 @@ export default function RouteLayer({ drawings, cards, columns }: RouteLayerProps
               />
             ))}
 
-            {route.legs.map((leg) => {
+            {route.legs.map((leg, index) => {
               const mid = legMidpoint(leg.from, leg.to);
               const ride = leg.transportCardId ? cards[leg.transportCardId] : undefined;
               const rideColumn = ride ? columns[ride.columnId] : undefined;
@@ -216,7 +224,7 @@ export default function RouteLayer({ drawings, cards, columns }: RouteLayerProps
                     legBearingDeg(leg.from, leg.to),
                     leg.from.cardId,
                     leg.to.cardId,
-                    color,
+                    legColor(index),
                     rideColumn,
                     `${cards[leg.from.cardId]?.title ?? ''}에서 ${cards[leg.to.cardId]?.title ?? ''}까지`,
                   )}

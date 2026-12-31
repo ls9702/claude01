@@ -16,12 +16,25 @@ import { fitCapPoints } from '../../map/fitCap';
 import { MY_LOCATION_HEX, type GeoFix } from '../../map/geolocate';
 import {
   formatRouteDuration,
-  pathMidpoint,
   routeDayFingerprint,
   routeLeg,
   routeLegPairs,
   type RouteLegResult,
+  type RouteTravelMode,
 } from '../../map/googleRoutes';
+import {
+  arrowSpacing,
+  chipSpots,
+  laneOffsets,
+  legHex,
+  legLook,
+  pathLengthPx,
+  pointAlong,
+  shiftPath,
+  UNKNOWN_LEG_HEX,
+  type LegLook,
+} from '../../map/routeLines';
+import type { RouteStop } from '../../timeline/route';
 import type { BoardColumn, Card, Id } from '../../types/models';
 import { formatBudget } from '../../utils/money';
 import { cardCommentCount, cardSpent } from '../../utils/spend';
@@ -41,6 +54,7 @@ import {
   createMyLocationElement,
   createPinElement,
   createUserGourmetPinElement,
+  type RideSign,
 } from './googlePin';
 import type { RouteDrawing } from './RouteLayer';
 import {
@@ -112,20 +126,64 @@ interface GoogleMapViewProps {
 /** `fitBounds`가 남기는 여백(px). Leaflet의 20% 패딩과 같은 인상. */
 const FIT_PADDING_PX = 48;
 
-/** 화살표 사이 간격 — 짧은 다리에도 하나는 서고, 긴 다리도 줄줄이 서지 않는다. */
-const ARROW_REPEAT = '80px';
+/** 선의 굵기, px. */
+const LINE_WIDTH: Record<LegLook, number> = { walk: 7, ride: 6.5, unknown: 3, order: 5 };
+
+/** 시간 칩의 그림. 구글은 대중교통이 무엇인지 말해 주지 않으니, 버스는 카드가 버스일 때만이다. */
+const rideSign = (mode: RouteTravelMode, byRoad: RouteStop['byRoad']): RideSign =>
+  mode === 'WALK' ? 'walk' : mode === 'DRIVE' ? (byRoad ?? 'car') : byRoad === 'bus' ? 'bus' : 'train';
+
+/** 시간 칩의 그림이 말하는 것 — 그림을 못 보는 사람에게 읽어 줄 이름. */
+const RIDE_LABEL: Record<RideSign, string> = {
+  walk: '걷기',
+  bus: '버스',
+  car: '차',
+  train: '대중교통',
+};
 
 /**
- * 아직 진짜 길을 모르는 다리의 점선 (M42).
+ * 선 위에 반복해서 얹는 것들 — 점선의 눈금과 화살표 (M68).
  *
- * 구글 지도에서 점선은 「투명한 선 + 반복 심볼」로 그린다 — `strokeOpacity: 0`이
- * 곧 「이 선은 눈금으로만 보인다」는 뜻이다. M41의 보정 팝업이 두 점을 잇는 데
- * 쓰는 그 방식 그대로다.
+ * 구글 지도에서 점선은 「투명한 선 + 반복 심볼」로 그린다. 방향 없는 선은 동선이
+ * 아니라 낙서라(M6), 어느 선이든 화살표가 하나는 선다.
  */
-const DASH_SYMBOL = { path: 'M 0,-1 0,1', strokeOpacity: 1, scale: 3 };
-
-/** 점선 눈금 사이 간격. */
-const DASH_REPEAT = '12px';
+function lineIcons(
+  maps: GoogleMapsApi,
+  look: LegLook,
+  color: string,
+  arrows: { offset: string; repeat: string },
+): Record<string, unknown>[] {
+  const arrow = {
+    icon: {
+      // 꼬리가 파인 화살촉. 위쪽이 가는 방향이고, 구글이 선을 따라 돌려 준다.
+      path: 'M 0,-9 -8,7 0,3.5 8,7 Z',
+      scale: 0.95,
+      strokeColor: '#fff',
+      strokeOpacity: 1,
+      strokeWeight: 2,
+      fillColor: color,
+      fillOpacity: 1,
+    },
+    ...arrows,
+  };
+  if (look === 'walk') {
+    const dot = {
+      path: maps.SymbolPath?.CIRCLE ?? 0,
+      scale: 4.25,
+      strokeColor: '#fff',
+      strokeOpacity: 1,
+      strokeWeight: 1.5,
+      fillColor: color,
+      fillOpacity: 1,
+    };
+    return [{ icon: dot, offset: '0', repeat: '11px' }, arrow];
+  }
+  if (look === 'unknown') {
+    const dash = { path: 'M 0,-1 0,1', strokeColor: color, strokeOpacity: 1, scale: 3 };
+    return [{ icon: dash, offset: '0', repeat: '12px' }, arrow];
+  }
+  return [arrow];
+}
 
 /** 아무것도 안 넘어왔을 때의 「우리 맛집」 목록 — 신원이 고정이라 효과가 헛돌지 않는다. */
 const EMPTY_SPOTS: readonly UserGourmetSpot[] = [];
@@ -201,7 +259,7 @@ export default function GoogleMapView({
   /**
    * 구글이 답해 준 실제 경로들 — 다리 이름 → 선과 시간 (M42).
    *
-   * 한 다리씩 도착하는 대로 채워진다. 아직 없는 다리는 직선 점선으로 남고, 그
+   * 한 다리씩 도착하는 대로 채워진다. 아직 없는 다리는 회색 직선 점선으로 남고, 그
    * 상태가 그대로 남는 것도 정상이다(대중교통도 도보도 길이 없는 다리).
    */
   const [routes, setRoutes] = useState<Record<string, RouteLegResult>>({});
@@ -452,92 +510,111 @@ export default function GoogleMapView({
     };
     clear();
 
-    /** 방향 없는 선은 동선이 아니라 낙서다 (M6) — 선을 따라 반복되는 화살촉. */
-    const arrowIcon = (color: string) => ({
-      icon: {
-        path: maps.SymbolPath?.FORWARD_CLOSED_ARROW ?? 1,
-        scale: 3,
+    /** 그릴 다리들. 고른 한 날에만 진짜 길과 시간이 있고, 여러 날이면 날마다 한 색이다. */
+    const legs = drawings.flatMap((drawing) =>
+      routeLegPairs(drawing.route.stops).map((pair, index) => {
+        const oneDay = routeDayId !== undefined && drawing.dayId === routeDayId;
+        const result = oneDay
+          ? routes[legKey(index, pair.fromCardId, pair.toCardId)]
+          : undefined;
+        const look: LegLook = oneDay ? legLook(result) : 'order';
+        return {
+          look,
+          path: result?.path ?? [pair.from, pair.to],
+          color:
+            look === 'order' ? drawing.color : look === 'unknown' ? UNKNOWN_LEG_HEX : legHex(index),
+          chip: result && {
+            label: formatRouteDuration(result.durationSec),
+            mode: result.mode,
+            sign: rideSign(result.mode, pair.byRoad),
+          },
+        };
+      }),
+    );
+    const lanesAt = laneOffsets(legs.map((leg) => leg.path));
+
+    /** 이 배율에서의 선·화살표·칩 자리. 배율을 모르면 비켜 서지 않는다. */
+    const layOut = (zoom: number | null) => {
+      const lanes = zoom === null ? [] : lanesAt(zoom);
+      const paths = legs.map((leg, i) =>
+        zoom === null ? leg.path : shiftPath(leg.path, lanes[i], zoom),
+      );
+      const labelled = legs.flatMap((leg, i) => (leg.chip?.label ? [i] : []));
+      const spots = chipSpots(labelled.map((i) => paths[i]), zoom ?? 0);
+      return legs.map((leg, i) => {
+        const at = labelled.includes(i) ? spots[labelled.indexOf(i)] : 0.5;
+        const length = zoom === null ? 0 : pathLengthPx(paths[i], zoom);
+        return {
+          path: paths[i],
+          icons: lineIcons(maps, leg.look, leg.color, arrowSpacing(length, at)),
+          chipAt: pointAlong(paths[i], at, zoom ?? 0),
+        };
+      });
+    };
+
+    const zoomNow = (): number | null => map.getZoom?.() ?? null;
+    let drawnZoom = zoomNow();
+
+    const drawn = layOut(drawnZoom).map(({ path, icons, chipAt }, i) => {
+      const { look, color, chip } = legs[i];
+      const width = LINE_WIDTH[look];
+      // 흰 테두리 — 진한 큰길과 이웃한 선에서 이 선을 떼어 놓는다. 점은 저마다 두른다.
+      const halo =
+        look === 'walk'
+          ? null
+          : new maps.Polyline({
+              map,
+              path,
+              strokeColor: '#fff',
+              strokeWeight: width + 3.5,
+              strokeOpacity: 1,
+              clickable: false,
+              zIndex: 40,
+            });
+      const line = new maps.Polyline({
+        map,
+        path,
         strokeColor: color,
-        fillColor: color,
-        fillOpacity: 1,
-      },
-      repeat: ARROW_REPEAT,
+        strokeWeight: width,
+        // 점선: 선 자체는 투명하고 눈금만 보인다.
+        strokeOpacity: look === 'walk' || look === 'unknown' ? 0 : 1,
+        icons,
+        clickable: false,
+        zIndex: 41,
+      });
+      linesRef.current.push(...(halo ? [halo, line] : [line]));
+
+      if (!chip?.label || !markerLib) return { halo, line, marker: null };
+      const element = createDurationChipElement(chip.label, { sign: chip.sign, color });
+      element.setAttribute('data-mode', chip.mode);
+      const marker = new markerLib.AdvancedMarkerElement({
+        map,
+        position: chipAt,
+        content: element,
+        title: `${RIDE_LABEL[chip.sign]} ${chip.label}`,
+        zIndex: 60,
+      });
+      chipsRef.current.push({ marker, element });
+      return { halo, line, marker };
     });
 
-    for (const drawing of drawings) {
-      const stops = drawing.route.stops;
-      if (stops.length < 2) continue;
-
-      // 여러 날을 한 화면에 보는 전체 모드는 M41 그대로 — 하루가 선 하나다.
-      if (!routeDayId || drawing.dayId !== routeDayId) {
-        linesRef.current.push(
-          new maps.Polyline({
-            map,
-            path: stops.map((stop) => ({ lat: stop.lat, lng: stop.lng })),
-            strokeColor: drawing.color,
-            strokeWeight: 5,
-            strokeOpacity: 0.85,
-            icons: [arrowIcon(drawing.color)],
-            zIndex: 40,
-          }),
-        );
-        continue;
-      }
-
-      // 고른 한 날은 **다리 단위**로 그린다 (M42): 진짜 길을 아는 다리는 그 길로,
-      // 모르는 다리는 직선 점선으로. 두 종류의 선이 한눈에 구별되는 것이 핵심이다
-      // — 실선은 사실이고 점선은 짐작이다.
-      routeLegPairs(stops).forEach((pair, index) => {
-        const result = routes[legKey(index, pair.fromCardId, pair.toCardId)];
-
-        if (!result) {
-          linesRef.current.push(
-            new maps.Polyline({
-              map,
-              path: [pair.from, pair.to],
-              strokeColor: drawing.color,
-              strokeWeight: 4,
-              // 점선: 선 자체는 투명하고 눈금만 보인다.
-              strokeOpacity: 0,
-              icons: [
-                { icon: { ...DASH_SYMBOL, strokeColor: drawing.color }, repeat: DASH_REPEAT },
-                arrowIcon(drawing.color),
-              ],
-              zIndex: 40,
-            }),
-          );
-          return;
-        }
-
-        linesRef.current.push(
-          new maps.Polyline({
-            map,
-            path: result.path,
-            strokeColor: drawing.color,
-            strokeWeight: 5,
-            strokeOpacity: 0.85,
-            icons: [arrowIcon(drawing.color)],
-            zIndex: 41,
-          }),
-        );
-
-        const label = formatRouteDuration(result.durationSec);
-        const mid = pathMidpoint(result.path);
-        if (!label || !mid || !markerLib) return;
-        const element = createDurationChipElement(label);
-        element.setAttribute('data-mode', result.mode);
-        const marker = new markerLib.AdvancedMarkerElement({
-          map,
-          position: { lat: mid.lat, lng: mid.lng },
-          content: element,
-          title: label,
-          zIndex: 60,
-        });
-        chipsRef.current.push({ marker, element });
+    // 비키는 폭도 화살표 간격도 화면의 픽셀이라, 배율이 바뀌면 자리만 다시 잡는다.
+    const idle = map.addListener('idle', () => {
+      const zoom = zoomNow();
+      if (zoom === drawnZoom) return;
+      drawnZoom = zoom;
+      layOut(zoom).forEach(({ path, icons, chipAt }, i) => {
+        const { halo, line, marker } = drawn[i];
+        halo?.setOptions({ path });
+        line.setOptions({ path, icons });
+        if (marker) marker.position = chipAt;
       });
-    }
+    });
 
-    return clear;
+    return () => {
+      idle.remove();
+      clear();
+    };
   }, [status, drawings, routeDayId, routes]);
 
   /* --- 화면 맞추기 --------------------------------------------------- */

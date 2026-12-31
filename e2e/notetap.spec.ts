@@ -21,7 +21,8 @@ import { expect, test, type Page } from '@playwright/test';
  * 단위 테스트가 본다 — 브라우저가 확인할 수 있는 것은 「떴다/닫혔다」다.
  */
 
-test.use({ viewport: { width: 390, height: 844 } });
+// 마우스가 달린 390px 창은 폰이 아니다 — 누른 뒤 300ms면 호버 메모가 도로 뜬다.
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
 const NOTE = '개장 30분 전 도착\n짐은 호텔에 맡기고 출발';
 
@@ -102,10 +103,14 @@ test('폰에서 보드 카드의 메모 줄을 누르면 메모가 뜨고, 바�
   await expect(popover).toHaveCount(0);
   await expect(page.getByTestId('card-form')).toHaveCount(0);
 
-  // 같은 표식을 다시 누르면 닫힌다 — 한 번에 하나만 열린다는 규칙의 가장 짧은 형태.
-  await mark.click();
+  // 같은 자리를 다시 누르면 닫힌다. 뜬 메모가 표식을 덮고 있어서 `mark.click()`은 표식을
+  // 찾느라 보드를 스크롤하고, 그 스크롤이 메모를 닫는다 — 손가락처럼 자리를 누른다.
+  const spot = await mark.boundingBox();
+  const x = (spot?.x ?? 0) + (spot?.width ?? 0) / 2;
+  const y = (spot?.y ?? 0) + (spot?.height ?? 0) / 2;
+  await page.touchscreen.tap(x, y);
   await expect(popover).toBeVisible();
-  await mark.click();
+  await page.touchscreen.tap(x, y);
   await expect(popover).toHaveCount(0);
 });
 

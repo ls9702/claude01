@@ -12,7 +12,8 @@
  */
 
 import { colorHex } from '../../utils/colors';
-import { emojiHtml, signPinCss, signPinInner } from '../../design/art';
+import { categoryGlyph, emojiHtml, signPinCss, signPinInner } from '../../design/art';
+import { ICON_FILL } from '../../design/icons.gen';
 import { MY_LOCATION_HEX } from '../../map/geolocate';
 
 export interface GooglePinOptions {
@@ -66,29 +67,53 @@ export function createMyLocationElement(testId = 'gmap-my-location'): HTMLElemen
   return dot;
 }
 
+/** 시간 칩에 그리는 탈것. `train`은 구글이 대중교통으로 답한 길이다. */
+export type RideSign = 'walk' | 'bus' | 'car' | 'train';
+
+const RIDE_GLYPH: Record<RideSign, string | undefined> = {
+  walk: ICON_FILL.walk,
+  bus: ICON_FILL.bus,
+  car: categoryGlyph('🚗'),
+  train: categoryGlyph('🚈'),
+};
+
 /**
- * 경로 다리 가운데에 앉는 「23분」 칩 (M42).
+ * 경로 다리에 앉는 「23분」 칩 (M42).
  *
- * 지도 위의 활자는 타일 위에 얹히므로 배경이 필요하다 — 흰 알약에 짙은 글씨,
- * 앱의 다른 칩들과 같은 인상이되 손가락으로 누를 것이 아니므로 더 작다.
+ * 지도 위의 활자는 타일 위에 얹히므로 배경이 필요하다 — 흰 알약에 짙은 글씨, 앱의 다른
+ * 칩들과 같은 인상이되 손가락으로 누를 것이 아니므로 더 작다. 테두리와 그림이 선의
+ * 색이라, 선이 얽힌 자리에서도 어느 구간의 시간인지 안다 (M68).
  */
-export function createDurationChipElement(label: string, testId = 'gmap-route-duration'): HTMLElement {
+export function createDurationChipElement(
+  label: string,
+  { sign, color }: { sign: RideSign; color: string },
+): HTMLElement {
   const chip = document.createElement('div');
-  chip.setAttribute('data-testid', testId);
+  chip.setAttribute('data-testid', 'gmap-route-duration');
   chip.setAttribute('data-duration', label);
+  chip.setAttribute('data-ride', sign);
   chip.style.cssText = [
-    'padding:1px 6px',
+    'display:flex',
+    'align-items:center',
+    'gap:2px',
+    'padding:1px 7px 1px 5px',
+    `border:2px solid ${color}`,
     'border-radius:9999px',
     'background:#fff',
     'color:#1c1917',
-    'font-size:11px',
-    'line-height:1.5',
-    'font-weight:600',
+    'font-size:12px',
+    'line-height:1.4',
+    'font-weight:700',
     'white-space:nowrap',
     'font-variant-numeric:tabular-nums',
-    'box-shadow:0 1px 4px rgba(28,25,23,0.35)',
+    // 구글은 표식의 아래 끝을 좌표에 맞춘다 — 칩은 선 한가운데에 앉는다.
+    'transform:translateY(50%)',
   ].join(';');
-  chip.textContent = label;
+  const glyph = RIDE_GLYPH[sign];
+  chip.innerHTML = glyph
+    ? `<svg viewBox="0 0 256 256" width="15" height="15" fill="${color}" aria-hidden="true"><path d="${glyph}"/></svg>`
+    : '';
+  chip.append(label);
   return chip;
 }
 

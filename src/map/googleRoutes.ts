@@ -336,8 +336,9 @@ function isWalkInDisguise(route: RouteLegResult): boolean {
 }
 
 /**
- * 한 다리의 실제 경로 — 대중교통으로, 없으면 버스나 택시로 가는 다리는 찻길로,
- * 나머지는 **걸을 만한 거리에 한해** 걸어서, 그것도 없으면 `null`(점선 직선).
+ * 한 다리의 실제 경로 — 대중교통으로, 없으면 버스로 가는 다리는 찻길로, 나머지는
+ * **걸을 만한 거리에 한해** 걸어서, 그것도 없으면 `null`(점선 직선). 택시로 가는 다리는
+ * 처음부터 찻길을 묻는다: 자동차 그림 옆에 전철 시간이 붙으면 안 된다 (M68).
  *
  * 캐시는 (출발, 도착, 이동수단)마다다. 그래서 대중교통이 빈 답이었던 다리는 다음
  * 번에도 대중교통을 묻지 않고 바로 걷는 길의 기억으로 간다.
@@ -346,7 +347,7 @@ export async function routeLeg(
   apiKey: string,
   from: RoutePoint,
   to: RoutePoint,
-  byRoad = false,
+  byRoad?: RouteStop['byRoad'],
 ): Promise<RouteLegResult | null> {
   if (!apiKey) return null;
 
@@ -356,7 +357,7 @@ export async function routeLeg(
     return legCache.get(key) ?? null;
   };
 
-  const transit = await ask('TRANSIT');
+  const transit = byRoad === 'car' ? null : await ask('TRANSIT');
   const walkable = haversineKm(from, to) <= WALK_FALLBACK_MAX_KM;
   if (byRoad && (!transit || isWalkInDisguise(transit))) {
     const drive = await ask('DRIVE');
@@ -383,7 +384,7 @@ export interface RoutePair {
   from: RoutePoint;
   to: RoutePoint;
   /** 버스나 택시로 가는 다리 — {@link RouteStop.byRoad}. */
-  byRoad: boolean;
+  byRoad: RouteStop['byRoad'];
 }
 
 /**
@@ -403,7 +404,7 @@ export function routeLegPairs(stops: readonly RouteStop[]): RoutePair[] {
       toCardId: to.cardId,
       from: { lat: from.lat, lng: from.lng },
       to: { lat: to.lat, lng: to.lng },
-      byRoad: to.byRoad === true,
+      byRoad: to.byRoad,
     });
   }
   return pairs;
@@ -416,47 +417,7 @@ export function routeLegPairs(stops: readonly RouteStop[]): RoutePair[] {
  * 켜도, 같은 지문이면 한 번도 더 묻지 않는다.
  */
 export function routeDayFingerprint(dayId: string, stops: readonly RouteStop[]): string {
-  return `${dayId}|${stops.map((stop) => `${stop.cardId}@${keyPoint(stop)}${stop.byRoad ? '~' : ''}`).join('>')}`;
-}
-
-/**
- * 경로선의 **중간 지점** — 「23분」 칩이 앉는 자리 (순수).
- *
- * 점 개수의 절반이 아니라 **길이의 절반**이다: 지하철 경로는 역 근처에 점이
- * 촘촘하고 역 사이는 성기게 오므로, 인덱스 가운데를 집으면 칩이 출발역 앞에
- * 붙는다. 위도에 따른 경도 압축(`cos φ`)까지 셈하는 평면 근사로 충분하다 —
- * 여기서 정하는 것은 아이콘 하나의 자리다.
- */
-export function pathMidpoint(path: readonly RoutePoint[]): RoutePoint | null {
-  if (path.length === 0) return null;
-  if (path.length === 1) return path[0];
-
-  const RAD = Math.PI / 180;
-  const spans: number[] = [];
-  let total = 0;
-  for (let i = 0; i + 1 < path.length; i += 1) {
-    const a = path[i];
-    const b = path[i + 1];
-    const midLat = ((a.lat + b.lat) / 2) * RAD;
-    const dx = (b.lng - a.lng) * Math.cos(midLat);
-    const dy = b.lat - a.lat;
-    const span = Math.sqrt(dx * dx + dy * dy);
-    spans.push(span);
-    total += span;
-  }
-  if (total === 0) return path[0];
-
-  let remaining = total / 2;
-  for (let i = 0; i < spans.length; i += 1) {
-    if (remaining <= spans[i]) {
-      const ratio = spans[i] === 0 ? 0 : remaining / spans[i];
-      const a = path[i];
-      const b = path[i + 1];
-      return { lat: a.lat + (b.lat - a.lat) * ratio, lng: a.lng + (b.lng - a.lng) * ratio };
-    }
-    remaining -= spans[i];
-  }
-  return path[path.length - 1];
+  return `${dayId}|${stops.map((stop) => `${stop.cardId}@${keyPoint(stop)}${stop.byRoad ?? ''}`).join('>')}`;
 }
 
 /**
